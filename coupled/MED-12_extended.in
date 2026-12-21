@@ -1,6 +1,6 @@
  &dimparam
- iy     = 308,
- jx     = 438,
+ iy     = 309,
+ jx     = 449,
  kz     = 30,
  /
 
@@ -19,7 +19,6 @@
 
  &terrainparam
  domname  = 'MED-12',
- lsmoist = .false.,
  smthbdy = .true.,
  nsmthbdy = 16,
  ismthlev = 0,
@@ -63,51 +62,36 @@
 
  &outparam
  ifcordex = .true.,
- dirout  = '/leonardo/home/userexternal/ggiulian/scratch/run/output',
+ dirout  = '/leonardo_work/ICT26_ESP/COUPLED/coupled_new/output',
  do_parallel_netcdf_in  = .true.,
  do_parallel_netcdf_out = .false.,
  /
 
  &physicsparam
  iboudy      = 5,
- ibltyp      = 1,
- icup_lnd    = 5,
- icup_ocn    = 5,
- ipptls      = 2,
- iocnflx     = 2,
- iocnrough   = 5,
- iocnzoq     = 4,
+ pbl_scheme       = 'holtslag',
+ cumulus_land     = 'tiedtke',
+ cumulus_ocean    = 'tiedtke',
+ radiation_scheme = 'ccm',
+ ocean_flux       = 'coare',
+ microphysics = 'noto',
  scenario    = 'SCEN7-ML',
- iocncpl     = 1,
  idcsst      = 0,
- iseaice     = 1,
- iconvlwp    = 0,
- icldfrac    = 0,
- irrtm       = 0,
+ iocncpl     = 1,
+ cloud_fraction = 'sundqvist',
  iclimao3    = 1,
  isolconst   = 0,
  iclimaaer   = 2,
  radclimpath = '/leonardo_work/ICT26_ESP/RCMDATA/MERRA2/OPPMONTH',
  /
 
- &cldparam
- /
-
- &subexparam
- /
-
- &tiedtkeparam
- /
-
- &holtslagparam
- /
-
  &clm_inparm
- DoForceRestart = .true.,
+ DoForceRestart = .false.,
  fpftcon = 'pft-physiology.c130503.nc',
  fsnowoptics = 'snicar_optics_5bnd_c090915.nc',
  fsnowaging = 'snicar_drdt_bst_fit_60_c070416.nc',
  urban_hac = 'ON_WASTEHEAT',
+ ialbictp = 1,
  hist_nhtfrq = 0, 24,
  hist_fincl2(1:4)   = 'EFLX_LH_TOT_U','EFLX_LH_TOT_R','FGR_U','FGR_R',
  hist_fincl2(5:9)   = 'FIRA_U','FIRA_R','FSA_U','FSA_R','FSH_U',
