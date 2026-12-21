@@ -226,9 +226,11 @@ C     !LOCAL VARIABLES:
       CHARACTER*(MAX_LEN_MBUF) msgBuf
 #ifdef ENEA_COUPLER
 #ifdef MED_12_ATLANTIC
-      _RL theMean_M, sumGlob_M
-      _RL theVol_M, volGlob_M
-      _RL theVol_T, volGlob_T
+C     theVol_M, theMean_M :: volume and integral of the field, by tile
+C     theVol_T            :: volume of the Atlantic buffer zone, by tile
+      _RL theMean_M(nSx,nSy), sumGlob_M
+      _RL theVol_M(nSx,nSy), volGlob_M
+      _RL theVol_T(nSx,nSy), volGlob_T
       _RL tmpVal
       INTEGER iG, jG, iGo, jGo
 #endif
@@ -245,11 +247,11 @@ CEOP
         ENDDO
        ENDDO
       ENDDO
-      theMean_M = 0.
-      theVol_M = 0.
-      theVol_T = 0.
       DO bj=myByLo(myThid),myByHi(myThid)
        DO bi=myBxLo(myThid),myBxHi(myThid)
+        theMean_M(bi,bj) = 0. _d 0
+        theVol_M(bi,bj) = 0. _d 0
+        theVol_T(bi,bj) = 0. _d 0
         IF ( arrDr(1).GE.zeroRS ) THEN
          DO K=1,myNr
           DO J=1,sNy
@@ -259,11 +261,11 @@ CEOP
             IF (arrMask(I,J,bi,bj).NE.0.) THEN
              tmpVal = arrFld(I,J,K,bi,bj)
              tmpVol = arrArea(I,J,bi,bj)*arrhFac(I,J,K,bi,bj)*arrDr(K)
-             theVol_M = theVol_M   + tmpVol
-             theMean_M = theMean_M + tmpVol*tmpVal
+             theVol_M(bi,bj) = theVol_M(bi,bj) + tmpVol
+             theMean_M(bi,bj) = theMean_M(bi,bj) + tmpVol*tmpVal
              IF ( iG >  IG_BEGIN_ATLANTIC_BUFFER .AND.
      &            iG <= IG_END_ATLANTIC_BUFFER ) THEN
-              theVol_T = theVol_T + tmpVol
+              theVol_T(bi,bj) = theVol_T(bi,bj) + tmpVol
              END IF
             ENDIF
            ENDDO

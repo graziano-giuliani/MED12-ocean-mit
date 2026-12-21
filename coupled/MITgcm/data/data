@@ -103,7 +103,6 @@
  cg2dMaxIters          = 400,
  cg2dTargetResidual    = 1.0E-9,
  cg2dTargetResWUnit    = 1.0E-12,
- &
  /
  &PARM03
  ! --- Time stepping parameters ---
