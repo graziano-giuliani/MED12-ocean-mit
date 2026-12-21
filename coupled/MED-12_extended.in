@@ -85,6 +85,10 @@
  radclimpath = '/leonardo_work/ICT26_ESP/RCMDATA/MERRA2/OPPMONTH',
  /
 
+ &cplparam
+ cpldt = 3600.,
+ /
+
  &clm_inparm
  DoForceRestart = .false.,
  fpftcon = 'pft-physiology.c130503.nc',
