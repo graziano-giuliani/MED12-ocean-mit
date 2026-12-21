@@ -34,4 +34,4 @@ cd RegESM && autoreconf -f -i && ./configure --with-atm=$basedir/RegCM \
     make install && cd $basedir
 }
 
-echo "Compiled!'
+echo "Compiled!"

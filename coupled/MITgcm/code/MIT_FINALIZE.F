@@ -74,8 +74,8 @@ C     |    initialisation.
 C     | 2. call procedure THE\_MODEL\_MAIN once for each concurrent
 C     |    thread. THE\_MODEL\_MAIN is the user supplied top-level
 C     |    routine.
-C     | 3. call procedure EEDIE to perform execution environment
-C     |    shutdown.
+C     | 3. flush the messages and return to the driver, which
+C     |    shuts down the execution environment (MPI).
 C     *==========================================================*
 
 C      !CALLING SEQUENCE:
@@ -88,7 +88,7 @@ C      |--check_threads()  :: Validate multiple thread start up.
 C      |
 C      |--the_model_main() :: Numerical code top-level driver routine
 C      |
-C      |--eedie()          :: WRAPPER termination
+C      |--return           :: the driver terminates MPI
 
 C     !USES:
       IMPLICIT NONE
@@ -177,22 +177,23 @@ C--      Each threads sets flag indicating it is done
 #endif  /*  HAVE_PTHREADS  */
 
   999 CONTINUE
-C--   Shut down execution environment
-      CALL EEDIE
-
-C--   Write closedown status
-      IF ( fatalError ) THEN
-       WRITE( msgBuf,'(A)') 'PROGRAM MAIN: ends with fatal Error'
+C--   The driver (ESMF) owns MPI and has still to finalize the other
+C     components: do not call EEDIE, which calls MPI_FINALIZE, and return.
+      IF ( eeBootError .OR. fatalError ) THEN
+       WRITE( msgBuf,'(A)') 'S/R MIT_FINALIZE: ends with fatal Error'
        CALL PRINT_ERROR( msgBuf, 1 )
        WRITE(standardMessageUnit,'(A)')
-     &      'PROGRAM MAIN: ends with fatal Error'
-       STOP 'ABNORMAL END: PROGRAM MAIN'
-      ELSE
-       WRITE(standardMessageUnit,'(A)')
-     &      'PROGRAM MAIN: Execution ended Normally'
-       STOP 'NORMAL END'
+     &      'S/R MIT_FINALIZE: ends with fatal Error'
+       CALL MDS_FLUSH( errorMessageUnit, 1 )
+       CALL MDS_FLUSH( standardMessageUnit, 1 )
+       STOP 'ABNORMAL END: S/R MIT_FINALIZE'
       ENDIF
+      WRITE(standardMessageUnit,'(A)')
+     &      'S/R MIT_FINALIZE: Execution ended Normally'
+      CALL MDS_FLUSH( errorMessageUnit, 1 )
+      CALL MDS_FLUSH( standardMessageUnit, 1 )
 
+      RETURN
       END
 C---+----1----+----2----+----3----+----4----+----5----+----6----+----7-|--+----|
 #endif /* ENEA COUPLER */
