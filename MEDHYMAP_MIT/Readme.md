@@ -1,27 +1,23 @@
-# Processing of MEDHYMAP data
+# Temperature and salinity for the initial state
 
-The MEDHYMAP data in the *MEDHYMAP* directory after processing must be
-interpolated onto the *MITgcm* grid.
+`medhymap_to_mit.py` builds the monthly temperature and salinity on the
+MITgcm grid in one step, from the original MEDHYMAP yearly files in
+`../MEDHYMAP/orig` and the ORAS5 files of `../ORAS5_MIT` (run
+`oras5_to_mit.py` there first, the boundary conditions need it anyway):
 
-## Create the mask
+    python3 medhymap_to_mit.py            # all the years in ../MEDHYMAP/orig
+    python3 medhymap_to_mit.py 1979 1980
 
-Copy the *mask.nc* file from the *bathy* directory above and run the python
-script *medmask.py* to mask out the Atlantic and Black Sea. 
+* Mediterranean: MEDHYMAP, interpolated as the ORAS5 data (inverse-distance
+  weights of the 4 nearest wet points per level within 60 km, level above
+  where there is none, linear in depth); it takes a few seconds a year.
+* Atlantic (west of 5.6W), Black Sea and Sea of Azov: ORAS5. The Azov
+  salinity of ORAS5 is the Black Sea one (~19): 8 is subtracted (~11).
+* Marmara Sea: ORAS5 down to 15 m, Aegean water of MEDHYMAP at the
+  Dardanelles sill depth (60 m) below 30 m, linear between. Below 800 m
+  ORAS5 has Black Sea water in the Marmara troughs, deeper than in ORCA025.
 
-    python3 medmask.py mask.nc
-
-## Interpolate the data on the MitGCM grid
-
-Run the python-cdo interpolation script:
-
-    python3 process_medhymap_3d.py temperature ../MEDHYMAP [year]
-
-    python3 process_medhymap_3d.py salinity ../MEDHYMAP [year]
-
-## Merge the ORAS5 interpoalted data onto Atlantic and Black Sea
-
-Fill in the data not present in MEDHYMAP using ORAS5 reanalysis
-
-    python3 merge_oras5.py ./ ../ORAS5_MIT
-
-The data are now ready to create the input for the *MITgcm*
+The regions come from the sea mask (connectivity with the Bosphorus and the
+Dardanelles cut), not from grid indices. Output in `temperature/` and
+`salinity/` with the names `medhymap_v2_2_YYYY_ok_monMM.nc` that
+`input/produce_ic.py` reads. Months without ORAS5 are skipped.

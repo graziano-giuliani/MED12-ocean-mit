@@ -1,11 +1,9 @@
-# Scripts to process into usable form for interpolation the MEDHYMAP data
+# MEDHYMAP data
 
-The data are supposedly in the orig directory.
-
-The netCDF format must be amended for *cdo* processing using the *prepare.py*
-script file by file.
-
-The *splitter.sh* script separates temperature and salinity into monthly files.
+The yearly files of MEDHYMAP v2.2 (`medhymap_v2_2_YYYY.nc`, monthly
+temperature and salinity on a 0.2 degree grid, 33 levels) go in the *orig*
+directory as they are: `../MEDHYMAP_MIT/medhymap_to_mit.py` reads them
+directly, no preparation or splitting is needed.
 
 The data reference is:
 
