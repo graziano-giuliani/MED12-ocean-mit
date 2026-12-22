@@ -245,20 +245,59 @@ def make_levels(c):
 # ================================================================ outputs
 
 def rbcs_mask(c, ny, nx, nz):
-    """Linear ramp from 1 at the boundary to 1/n at the n-th point inside."""
-    n = c["npoints"]
-    ramp = np.zeros(max(nx, ny))
-    ramp[:n] = np.linspace(1.0, 1.0 / n, n)
+    """Relaxation weight: linear ramp from 1 at the boundary to 1/n at the
+    n-th point inside, the largest over the boundaries.
+
+    sides: {west: true, ...} ramps from the edges of the domain;
+    segments: list of open boundaries with the indices of data.obcs (1-based,
+      inclusive): {side: west/east, i: I, j: [J1, J2]} or
+      {side: south/north, j: J, i: [I1, I2]}, each with an optional npoints;
+      the ramp goes inward from row/column I or J over the span of the
+      segment (for boundaries inside the domain, e.g. at a cut)."""
+    def ramp(n):
+        if n < 1:
+            sys.exit("rbcs: npoints must be at least 1")
+        return np.linspace(1.0, 1.0 / n, n)
+
+    n0 = c.get("npoints", 1)
     m = np.zeros((ny, nx))
-    side = c["sides"]
+    side = c.get("sides", {})
+    r = ramp(n0)
+    k = min(n0, nx)
     if side.get("west"):
-        m = np.maximum(m, ramp[None, :nx])
+        m[:, :k] = np.maximum(m[:, :k], r[None, :k])
     if side.get("east"):
-        m = np.maximum(m, ramp[None, :nx][:, ::-1])
+        m[:, nx - k:] = np.maximum(m[:, nx - k:], r[None, :k][:, ::-1])
+    k = min(n0, ny)
     if side.get("south"):
-        m = np.maximum(m, ramp[:ny, None])
+        m[:k, :] = np.maximum(m[:k, :], r[:k, None])
     if side.get("north"):
-        m = np.maximum(m, ramp[:ny, None][::-1, :])
+        m[ny - k:, :] = np.maximum(m[ny - k:, :], r[:k, None][::-1, :])
+
+    for sg in c.get("segments", []):
+        sd = sg["side"]
+        r = ramp(sg.get("npoints", n0))
+        n = r.size
+        if sd in ("west", "east"):
+            i0 = sg["i"] - 1
+            j1, j2 = sg["j"][0] - 1, sg["j"][1]
+            if not (0 <= i0 < nx and 0 <= j1 < j2 <= ny):
+                sys.exit(f"rbcs: segment {sg} outside the grid {nx} x {ny}")
+            for kk in range(n):
+                i = i0 + kk if sd == "west" else i0 - kk
+                if 0 <= i < nx:
+                    m[j1:j2, i] = np.maximum(m[j1:j2, i], r[kk])
+        elif sd in ("south", "north"):
+            j0 = sg["j"] - 1
+            i1, i2 = sg["i"][0] - 1, sg["i"][1]
+            if not (0 <= j0 < ny and 0 <= i1 < i2 <= nx):
+                sys.exit(f"rbcs: segment {sg} outside the grid {nx} x {ny}")
+            for kk in range(n):
+                j = j0 + kk if sd == "south" else j0 - kk
+                if 0 <= j < ny:
+                    m[j, i1:i2] = np.maximum(m[j, i1:i2], r[kk])
+        else:
+            sys.exit(f"rbcs: unknown side {sd!r}")
     return np.broadcast_to(m, (nz, ny, nx))
 
 

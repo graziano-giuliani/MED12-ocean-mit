@@ -36,13 +36,13 @@ ic_decades: 1
 boundary:
         North:
              active: True
-             j: 130
+             j: 129    # 0-based: row 130 of data.obcs, last sea row of the Atlantic box
         West:
              active: True
              i: 0
         South:
              active: True
-             j: 24
+             j: 25     # 0-based: row 26 of data.obcs, first sea row of the Atlantic box
         East:
              active: False
              i: 0

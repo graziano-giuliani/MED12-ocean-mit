@@ -32,8 +32,9 @@ The RegCM5 component is not here described.
     experiment (**grid/was_make_grid.yaml**).
 
   The vertical levels are given in the same file, with a tanh function, a
-  list of thicknesses or a netCDF file. The relaxation zone of RBCS is set
-  for each side of the domain.
+  list of thicknesses or a netCDF file. The relaxation zone of RBCS ramps
+  inward from the open boundaries, given as segments with the same 1-based
+  indices as **data.obcs** (or from whole sides of the domain).
 
   Configuration of the MED12 experiment, **grid/make_grid.yaml**:
 
@@ -53,8 +54,11 @@ The RegCM5 component is not here described.
     **&PARM04** of the **data** namelist
 
   The grid of MITgcm must have the same size as in **SIZE.h**. For complex
-  boundaries edit the RBCS mask afterwards (zero_out.py sets it to zero on
-  land).
+  boundaries list them as RBCS segments, each with its own ramp width; MED12
+  relaxes on the west side (32 points) and on the south and north rows of
+  the Atlantic box, rows 26 and 130 (12 points). These must stay the first
+  and last sea rows left by zero_out.py (which sets the mask to zero on
+  land), as in **data.obcs** and **input/config.yaml**.
 
 # Stand alone MITgcm model build
 
