@@ -3,9 +3,13 @@
 # *****************************************
  &OBCS_PARM01
 #
- OBWetaFile='sossheig_197908_202412.bin',
+ OBSetaFile='South_sossheig_197908_202412.bin',
+ OBEetaFile='East_sossheig_197908_202412.bin',
 #
- OB_Iwest=368*1,
+# south row 1 and east column 600 (Nx = 600, Ny = 440); land points on
+# the segments are inactive
+ OB_Jsouth=600*1,
+ OB_Ieast=440*600,
 #
  useOBCSprescribe=.TRUE.,
 #

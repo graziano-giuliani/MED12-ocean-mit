@@ -16,8 +16,23 @@ horizontal:
     dlat: 0.11
 
 vertical:
-  type: file
-  file: was_depth.nc
+  # same tanh as MED (make_grid.yaml), with 83 levels:
+  # dz(k) = (dz_max+dz_min)/2 + (dz_max-dz_min)/2*tanh((k-k_center)/width)
+  type: tanh
+  nz: 83
+  dz_min: 0.259
+  dz_max: 135.314
+  k_center: 39.5
+  width: 15.0
+
+rbcs:
+  # relaxation zone: weight 1 at the boundary down to 1/npoints inside, the
+  # largest over the boundaries; segments with the 1-based indices of
+  # standalone/WAS/data/data.obcs (bathy/was_zero_out.py sets land to zero)
+  npoints: 32
+  segments:
+    - {side: south, j: 1,   i: [1, 600]}
+    - {side: east,  i: 600, j: [1, 440]}
 
 output:
   mitgcm_dir: ../standalone/WAS/input
@@ -25,3 +40,4 @@ output:
   scrip_file: was_scrip.nc
   griddes: was_grid_description.des
   delz_file: was_delz.txt
+  rbcs_file: was_maskrbcs.nc

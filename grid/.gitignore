@@ -8,3 +8,5 @@ delz.txt
 *_scrip.nc
 *_grid_description.des
 *_delz.txt
+*_maskrbcs.nc
+__pycache__/
