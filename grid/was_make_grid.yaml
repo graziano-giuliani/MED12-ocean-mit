@@ -40,4 +40,5 @@ output:
   scrip_file: was_scrip.nc
   griddes: was_grid_description.des
   delz_file: was_delz.txt
+  depth_file: was_depth.nc
   rbcs_file: was_maskrbcs.nc

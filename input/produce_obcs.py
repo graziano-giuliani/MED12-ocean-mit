@@ -36,39 +36,47 @@ try:
 except:
     pass
 
-def boundary(da,config,fout):
+# Velocity normal to a southern/western open boundary: MITgcm takes it on the
+# face inside the boundary cell, V(J+1) / U(I+1) (pkg/obcs/obcs_readparms.F);
+# for northern/eastern boundaries it is V(J) / U(I), the face of the cell.
+# u and v from ORAS5_MIT/oras5_to_mit.py are on the west/south faces.
+NORMAL_SHIFT = {('South', 'vomecrty'): 1, ('West', 'vozocrtx'): 1}
+
+def boundary(da,config,fout,var=None):
+    def index(bndy, key):
+        return config['boundary'][bndy][key] + NORMAL_SHIFT.get((bndy, var), 0)
     if len(np.shape(da)) == 4:
       if config['boundary']['North']['active']:
-          j = config['boundary']['North']['j']
+          j = index('North', 'j')
           values = da[0,:,j,:].data
           values.astype('>f4').tofile(fout['North'])
       if config['boundary']['South']['active']:
-          j = config['boundary']['South']['j']
+          j = index('South', 'j')
           values = da[0,:,j,:].data
           values.astype('>f4').tofile(fout['South'])
       if config['boundary']['East']['active']:
-          i = config['boundary']['East']['i']
+          i = index('East', 'i')
           values = da[0,:,:,i].data
           values.astype('>f4').tofile(fout['East'])
       if config['boundary']['West']['active']:
-          i = config['boundary']['West']['i']
+          i = index('West', 'i')
           values = da[0,:,:,i].data
           values.astype('>f4').tofile(fout['West'])
     else:
       if config['boundary']['North']['active']:
-          j = config['boundary']['North']['j']
+          j = index('North', 'j')
           values = da[0,j,:].data
           values.astype('>f4').tofile(fout['North'])
       if config['boundary']['South']['active']:
-          j = config['boundary']['South']['j']
+          j = index('South', 'j')
           values = da[0,j,:].data
           values.astype('>f4').tofile(fout['South'])
       if config['boundary']['East']['active']:
-          i = config['boundary']['East']['i']
+          i = index('East', 'i')
           values = da[0,:,i].data
           values.astype('>f4').tofile(fout['East'])
       if config['boundary']['West']['active']:
-          i = config['boundary']['West']['i']
+          i = index('West', 'i')
           values = da[0,:,i].data
           values.astype('>f4').tofile(fout['West'])
 
@@ -96,7 +104,7 @@ if source == 'oras5':
         for o,f,d in zip(xfiles,files,dates):
             if d >= startdate and d <= enddate:
                 print(var+": "+repr(d))
-                boundary(Dataset(f).variables[var],config,fout)
+                boundary(Dataset(f).variables[var],config,fout,var)
 else:
     try:
         inpdir = sys.argv[1]
@@ -123,6 +131,6 @@ else:
         for o,f,d in zip(xfiles,files,dates):
             if d >= startdate and d <= enddate:
                 print(var+": "+repr(d))
-                boundary(Dataset(f).variables[var],config,fout)
+                boundary(Dataset(f).variables[var],config,fout,var)
 
 print('Done')
