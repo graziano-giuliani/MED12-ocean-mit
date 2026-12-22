@@ -42,7 +42,8 @@ from netCDF4 import Dataset
 
 BOUNDARIES = ("North", "South", "East", "West")
 # velocity normal to a southern/western boundary: face inside the cell
-NORMAL_SHIFT = {("South", "vomecrty"): 1, ("West", "vozocrtx"): 1}
+NORMAL_SHIFT = {("South", "vomecrty"): 1, ("West", "vozocrtx"): 1,
+                ("South", "vo"): 1, ("West", "uo"): 1}          # ORAS5, CMIP6
 DATE_PATTERNS = (re.compile(r"_(\d{4})(\d{2})_"),            # ORAS5
                  re.compile(r"_(\d{4})_ok_mon(\d{2})"),       # MEDHYMAP
                  re.compile(r"year(\d{4})_mon(\d{2})"))       # CMIP6

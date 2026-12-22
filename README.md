@@ -178,6 +178,14 @@ The RegCM5 component is not here described.
     average into the initial condition file. Edit it to suit your
     necessities.
 
+  * With a CMIP6 model instead of ORAS5 (the CMIP6 files as downloaded, one
+    directory per variable; any model, grid and calendar):
+
+     > python3 ../tools/cmip_to_mit.py ../EC-Earth3-Veg/historical \
+               thetao so zos uo vo --out-dir ../EC-Earth3-Veg_MIT
+
+    and set the source and the path of the model in **config.yaml**.
+
   * Create the initial state, the open-boundary and the RBCS files:
 
      > python3 produce_mitgcm_input.py ic obcs rbcs
