@@ -156,6 +156,45 @@ The RegCM5 component is not here described.
   ditrectory. Link the model binary **mitgcmuv**. Create your job to submit.
   This is our first experiment log.
 
+# Blank tiles: no processes on land
+
+  About two thirds of the domain is land, and with the plain decomposition
+  of **SIZE.h** most processes compute only land points. With pkg/exch2
+  MITgcm leaves out the tiles without sea (**blankList** in **data.exch2**):
+  the same speed with fewer processes, or smaller tiles and a faster run
+  with the same processes. RegESM supports it (the land tiles are given to
+  the ocean processes, they are not computed).
+
+  * Choose the tile size from the bathymetry of the run:
+
+     > python3 tools/blank_tiles.py BATHYMETRY.bin 660 368
+
+    lists the tile sizes that divide the grid with the number of processes
+    (one tile each), the blank tiles and the points per process.
+
+  * Write **data.exch2** and get the values for **SIZE.h**:
+
+     > python3 tools/blank_tiles.py BATHYMETRY.bin 660 368 --tile 22 23
+
+    (**--nsx N** for N tiles per process). Put the values in a copy of
+    SIZE.h (in **coupled/MITgcm/code**), and **data.exch2** in the run
+    directory.
+
+  * Compile with pkg/exch2:
+
+     > SIZEFILE=SIZE_mine.h EXCH2=1 bash leonardo_install_intelifx.sh
+
+    **code/W2_EXCH2_SIZE.h** has room for up to three blank tiles for each
+    active one; if MITgcm stops in W2_SET_MAP_TILES make its factor larger.
+
+  * The number of OCN processes in **PETs** of **namelist.rc** is nPx*nPy of
+    the new SIZE.h. RegESM reads LONC, LATC, LONG and LATG.bin from the run
+    directory for the land tiles.
+
+  * The blank tiles depend on the bathymetry: run blank_tiles.py again when
+    it changes. With OBCS, MITgcm does not check that the blank tiles are
+    really dry.
+
 # Protocol
 
   https://zenodo.org/records/11659642

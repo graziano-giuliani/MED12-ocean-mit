@@ -118,7 +118,7 @@ def main():
         for i in range(0, len(blank), 10):
             lead = "  blankList = " if i == 0 else "              "
             f.write(lead + ", ".join(str(b) for b in blank[i:i + 10]) + ",\n")
-        f.write(" &\n")
+        f.write(" /\n")
     print(f"tiles {ntx} x {nty} = {t.size}: active {nact}, blank {len(blank)}")
     print(f"wrote {a.out}")
     print("\nSIZE.h:")

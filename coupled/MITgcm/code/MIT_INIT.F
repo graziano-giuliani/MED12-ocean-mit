@@ -189,6 +189,7 @@ C--      Invoke nThreads instances of the numerical model
 #elif (defined (ALLOW_HESSIAN_CODE))
           CALL HESSIAN_MAIN(myThid)
 #else
+          CALL ENEA_SET_TILES(myThid)
           CALL THE_MODEL_MAIN_INIT(iloop,myTime,myIter,myThid)
 #endif
          ENDIF

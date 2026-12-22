@@ -1,3 +1,4 @@
+#include "PACKAGES_CONFIG.h"
 #include "CPP_OPTIONS.h"
 
 C--  File remove_mean.F:
@@ -193,6 +194,12 @@ C     === Global data ===
 #ifdef ENEA_COUPLER
 #include "FFIELDS.h"
 #include "COMMON_ENEA.h"
+#if defined(ENEA_COUPLER) && defined(MED_12_ATLANTIC)
+#ifdef ALLOW_EXCH2
+#include "W2_EXCH2_SIZE.h"
+#endif
+#include "ENEA_TILES.h"
+#endif
 #endif
 
 C     !INPUT/OUTPUT PARAMETERS:
@@ -256,8 +263,8 @@ CEOP
          DO K=1,myNr
           DO J=1,sNy
            DO I=1,sNx
-            jG = myYGlobalLo-1+(bj-1)*sNy+J
-            iG = myXGlobalLo-1+(bi-1)*sNx+I
+            jG = enea_tBaseY(enea_myTile(bi,bj))+J
+            iG = enea_tBaseX(enea_myTile(bi,bj))+I
             IF (arrMask(I,J,bi,bj).NE.0.) THEN
              tmpVal = arrFld(I,J,K,bi,bj)
              tmpVol = arrArea(I,J,bi,bj)*arrhFac(I,J,K,bi,bj)*arrDr(K)
@@ -287,8 +294,8 @@ CEOP
          DO J=1,sNy
           DO I=1,sNx
            IF (arrMask(I,J,bi,bj).NE.0.) THEN
-            jG = myYGlobalLo-1+(bj-1)*sNy+J
-            iG = myXGlobalLo-1+(bi-1)*sNx+I
+            jG = enea_tBaseY(enea_myTile(bi,bj))+J
+            iG = enea_tBaseX(enea_myTile(bi,bj))+I
             IF ( iG >  IG_BEGIN_ATLANTIC_BUFFER .AND.
      &           iG <= IG_END_ATLANTIC_BUFFER ) THEN
              med12_buffer(I,J,bi,bj) = -theMean

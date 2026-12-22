@@ -4,7 +4,14 @@
 PRJ=$PWD
 MIT=${MIT:-$(cd $PRJ/../../MITgcm && pwd)}
 
-cd $PRJ/code && ln -sf SIZE_desktop.h SIZE.h && cd $PRJ
+# SIZEFILE: the SIZE.h to use; EXCH2=1 compiles pkg/exch2, needed for
+# blank tiles (data.exch2 made by ../../tools/blank_tiles.py)
+SIZEFILE=${SIZEFILE:-SIZE_desktop.h}
+EXTRA=""
+if [ "${EXCH2:-0}" = 1 ]; then
+  EXTRA="-enable=exch2"
+fi
+cd $PRJ/code && ln -sf $SIZEFILE SIZE.h && cd $PRJ
 mkdir -p $PRJ/build && cd $PRJ/build
 
 # mpif.h goes through the C preprocessor, which does not know its path
@@ -19,7 +26,7 @@ done
 set -e
 $MIT/tools/genmake2 -rootdir=$MIT \
    -of=$PRJ/opt/desktop_gfortran.cfg -mods=$PRJ/code \
-   -make=make -mpi
+   -make=make -mpi $EXTRA
 make depend
 # No main program: the objects are linked by RegESM
 make -j ${NJOBS:-4} lib
