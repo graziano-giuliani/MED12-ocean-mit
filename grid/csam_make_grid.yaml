@@ -1,0 +1,23 @@
+# Configuration of make_grid.py for the South America (CSAM) domain.
+# Run:  python3 make_grid.py csam_make_grid.yaml
+title: CSAM MITgcm grid, regular 0.01 degrees
+
+horizontal:
+  type: latlon
+  radius: 6371229.0
+  latlon:
+    # outer edges of the domain (degrees): cell centres from 309.05E to 322.0E
+    # and from 30.39S to 19.6S, as with the old csam_makegrid.yaml
+    west: 309.045
+    east: 322.005
+    south: -30.395
+    north: -19.595
+    dlon: 0.01
+    dlat: 0.01
+
+# add here the vertical section (see make_grid.yaml)
+
+output:
+  grid_file: csam_grid.nc
+  scrip_file: csam_scrip.nc
+  griddes: csam_grid_description.des

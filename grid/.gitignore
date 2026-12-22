@@ -1,0 +1,10 @@
+# outputs of make_grid.py and the large ORCA input
+coordinates_ORCA_R12.nc
+1_coordinates_ORCA_R12.nc
+grid.nc
+maskrbcs.nc
+delz.txt
+*_grid.nc
+*_scrip.nc
+*_grid_description.des
+*_delz.txt

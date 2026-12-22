@@ -1,0 +1,27 @@
+# Configuration of make_grid.py for the Indian Ocean (WAS) experiment.
+# Run:  python3 make_grid.py was_make_grid.yaml
+title: WAS MITgcm grid, regular 0.11 degrees
+
+horizontal:
+  type: latlon
+  radius: 6371229.0
+  latlon:
+    # outer edges of the domain (degrees): cell centres from 32.0E to 97.89E
+    # and from 16.0S to 32.29N, as with the old makegrid.yaml
+    west: 31.945
+    east: 97.945
+    south: -16.055
+    north: 32.345
+    dlon: 0.11
+    dlat: 0.11
+
+vertical:
+  type: file
+  file: was_depth.nc
+
+output:
+  mitgcm_dir: ../standalone/WAS/input
+  grid_file: was_grid.nc
+  scrip_file: was_scrip.nc
+  griddes: was_grid_description.des
+  delz_file: was_delz.txt

@@ -11,36 +11,50 @@ The RegCM5 component is not here described.
 
 # Create the MITgcm grid
 
-  * We use for the MED the global NEMO ORCA grid, from which we cut down
-    the area of interest. You can download the global grid from here:
+  The script **grid/make_grid.py** creates the horizontal and vertical grid
+  from one YAML file. It needs python3 with numpy, netCDF4, pyyaml and the
+  cdo command. Three grid types are available:
+
+  * **orca**: cut of the global NEMO ORCA grid, as for the MED12 experiment.
+    Download the global grid into the **grid** directory:
 
       `http://clima-dods.ictp.it/MITGCM/coordinates_ORCA_R12.nc`
 
-    Copy the data file in the **grid** directory.
+    The cut is given with the indices of the T points in the global grid
+    (1-based, as in the NEMO tools). No interpolation is done, and no NEMO
+    program is needed.
 
-  * Compile the program **create_coordinates** (source extracted from NEMO
-    code, see LICENSE) by entering the src directory and typing **make**.
-    Copy the executable in the above grid directory.
+  * **mercator**: isotropic Mercator grid (square cells, the latitude step is
+    the longitude step times the cosine of the latitude). Only the domain
+    edges and the longitude step are needed.
 
-  * The configuration in the namelist **namelist_R12** is for the MED12
-    experiment. Edit it to localize somewhere else. Run this afterward:
+  * **latlon**: regular longitude-latitude grid, as for the Indian Ocean
+    experiment (**grid/was_make_grid.yaml**).
 
-      > ./create_coordinates namelist_R12
+  The vertical levels are given in the same file, with a tanh function, a
+  list of thicknesses or a netCDF file. The relaxation zone of RBCS is set
+  for each side of the domain.
 
-    This will create the output file **1_coordinates_ORCA_R12.nc**
+  Configuration of the MED12 experiment, **grid/make_grid.yaml**:
 
-  * The vertical information is saved into the **depth.nc** file. Modify it
-    to your necessity.
+      > cd grid
+      > python3 make_grid.py make_grid.yaml
 
-  * The boundary area can be configurated on any of the sides by changing the
-    file **rbcsbdy.yaml**. Note that for complex boundaries, it is best to
-    manually edit the rbcs mask file. The settings in there are consistent
-    with the MED experiment.
+  It writes:
 
-  * Extract the information required by the MITgcm by running the python
-    program:
+  * the 16 binary files of the grid read by MITgcm (**LONC.bin** ... **RAZ.bin**)
+    and **maskrbcs.bin** in the **input** directory
+  * **grid.nc**, with all the grid fields and the cell corners
+  * **../bathy/scrip_griddes.nc** (SCRIP) and **../bathy/grid_description.des**
+    (cdo), used by the bathymetry and forcing scripts
+  * **1_coordinates_ORCA_R12.nc**, the ORCA cut in the NEMO format, read by
+    **tools/mitgcmtonc.py** (only for the orca grid)
+  * **depth.nc** with the levels, and **delz.txt** with the lines to put in
+    **&PARM04** of the **data** namelist
 
-      > python3 coordinates2mit.py
+  The grid of MITgcm must have the same size as in **SIZE.h**. For complex
+  boundaries edit the RBCS mask afterwards (zero_out.py sets it to zero on
+  land).
 
 # Stand alone MITgcm model build
 

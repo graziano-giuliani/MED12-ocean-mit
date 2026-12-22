@@ -1,0 +1,63 @@
+# Configuration of make_grid.py for the MED12 experiment (MITgcm, RegCM-ES).
+# Run:  python3 make_grid.py make_grid.yaml
+title: MED12 MITgcm grid, cut of ORCA12
+
+horizontal:
+  # orca | mercator | latlon (only the section of the chosen type is read)
+  type: orca
+  # Earth radius in m, used by mercator and latlon (ORCA has its own metrics)
+  radius: 6371229.0
+  orca:
+    # global NEMO coordinates file, from
+    #   http://clima-dods.ictp.it/MITGCM/coordinates_ORCA_R12.nc
+    file: coordinates_ORCA_R12.nc
+    # T points of the cut, 1-based and inclusive as in the NEMO tools.
+    # Instead of indices a box can be given (degrees):
+    #   box: {west: -10.8, east: 45.4, south: 29.9, north: 47.0}
+    # the script takes the smallest cut that contains it. North of 20N the
+    # ORCA rows are curved, so the cut can reach well beyond the box: check
+    # the extent it prints, or give the indices.
+    indices: [3316, 3975, 1875, 2242]   # i1 i2 j1 j2
+  mercator:
+    # outer edges of the domain (degrees) and longitude step; the latitude
+    # step is dlon*cos(lat), so that the cells are square
+    west: -10.0
+    east: 42.0
+    south: 30.0
+    north: 47.5
+    dlon: 0.0833333333333333
+  latlon:
+    # outer edges of the domain (degrees) and steps
+    west: 32.0
+    east: 98.0
+    south: -16.0
+    north: 32.3
+    dlon: 0.11
+    dlat: 0.11
+
+vertical:
+  # tanh: dz(k) = (dz_max+dz_min)/2 + (dz_max-dz_min)/2*tanh((k-k_center)/width)
+  # list: dz: [ ... ]        file: file: depth.nc (variable cell_thickness)
+  type: tanh
+  nz: 75
+  dz_min: 0.259
+  dz_max: 135.314
+  k_center: 39.5
+  width: 15.0
+
+rbcs:
+  # relaxation zone: weight 1 at the boundary down to 1/npoints inside
+  npoints: 32
+  sides: {north: false, south: false, east: false, west: true}
+
+output:
+  # remove a line to skip that output
+  mitgcm_dir: ../input
+  grid_file: grid.nc
+  scrip_file: ../bathy/scrip_griddes.nc
+  griddes: ../bathy/grid_description.des
+  depth_file: depth.nc
+  delz_file: delz.txt
+  rbcs_file: maskrbcs.nc
+  # cut with halo in the NEMO format, read by ../tools/mitgcmtonc.py
+  orca_cut_file: 1_coordinates_ORCA_R12.nc
