@@ -1,1 +1,3 @@
 *.bin
+obcs/
+__pycache__/

@@ -5,7 +5,7 @@ mit_dt: 150
 mit_rbcs_dt: 2628000
 oras5:
         path: ../ORAS5_MIT
-        variables_obcs: sossheig
+        variables_obcs: sossheig votemper vosaline vozocrtx vomecrty
         variables_rbcs: votemper vosaline
         variables_init: sossheig
 medhymap:
