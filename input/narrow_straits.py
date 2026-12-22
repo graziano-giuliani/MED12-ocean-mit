@@ -28,7 +28,7 @@ A face is narrowed only if
       as the mouths or the entrance of the Gulf of Corinth, keep their width.
 
 Straits the ocean can go around (Messina, Bonifacio) are not bridges, and a
-strait not routed by zero_out.py (Kerch) has no faces in strait_faces.txt:
+strait not routed by med_zero_out.py (Kerch) has no faces in strait_faces.txt:
 for those in SECTIONS the faces of the narrowest section of the model in a
 box are scaled so that the section has the area measured on the EMODnet DTM
 (the area of a face is its width times the smaller depth of its two cells).
@@ -38,7 +38,7 @@ the binary files, so the script can be run again (after a new bathymetry or
 a change of the widths) without narrowing twice. Run it after make_grid.py,
 which writes the full-width DXG.bin and DYG.bin.
 
-Usage (from the bathy directory, after zero_out.py)
+Usage (from the bathy directory, after med_zero_out.py)
   python3 ../input/narrow_straits.py [--interp MIT_BATHY.nc]
           [--faces strait_faces.txt] [--bathy BATHYMETRY.nc]
           [--grid ../grid/grid.nc] [--out-dir ../input] [--prec 32]
@@ -195,7 +195,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--faces", default="strait_faces.txt")
-    p.add_argument("--bathy", default="BATHYMETRY.nc", help="output of zero_out.py (needs 'mask')")
+    p.add_argument("--bathy", default="BATHYMETRY.nc", help="output of med_zero_out.py (needs 'mask')")
     p.add_argument("--interp", default="MIT_BATHY.nc",
                    help="output of remap_bathymetry.py (needs 'wet_fraction')")
     p.add_argument("--land-fraction", type=float, default=0.5,

@@ -1,105 +1,83 @@
 #!/usr/bin/env python3
+"""
+MITgcm bathymetry of the Indian Ocean (WAS) configuration from the
+cell-averaged bathymetry of remap_bathymetry.py (GEBCO 2026). The steps are in
+zero_out_common.py; this file holds only the edits of the domain. All edits
+are in lon/lat.
 
-import os
-import sys
-import numpy as np
-from netCDF4 import Dataset
-import regionmask
-from cdo import *
+Open boundaries: south (row 1) and east (column 600), see
+standalone/WAS/data/data.obcs. The Mediterranean corner (with the Dead Sea)
+and the Gulf of Suez are cut; the Danakil depression and other land below sea
+level go because they are not connected to the seeds.
 
-# Fine correction of bathinetric data
+Usage:  python3 was_zero_out.py [was_MIT_BATHY.nc] [was_BATHYMETRY.nc]
+               [../grid/was_grid.nc] [--input-dir ../standalone/WAS/input]
+               [--rbcs ../grid/was_maskrbcs.nc] [--mask was_mask.nc]
+               [--faces was_strait_faces.txt] [--bin BATHYMETRY.bin]
+"""
 
-land_110 = regionmask.defined_regions.natural_earth_v5_0_0.land_110
+import zero_out_common as zc
 
-def newname(name):
-    if name == 'z':
-        return 'elevation'
-    else:
-        return name
+MIN_DEPTH = 5.0                     # m; same r* set-up as MED
+MAX_DEPTH = 5961.0                  # m; bottom of the 83 tanh levels
+OPEN_SEA_FRACTION = 0.9             # strait cells wetter than this keep their depth
 
-try:
-    ifile = sys.argv[1]
-    ofile = sys.argv[2]
-except:
-    ifile = "MIT_BATHY.nc"
-    ofile = "BATHYMETRY.nc"
+# Points inside the basins we keep. Each marginal sea has its own seed, so a
+# closed strait makes the final single-basin check fail.
+SEEDS = {
+    "Indian Ocean": (75.0, -5.0),
+    "Red Sea":      (38.5, 20.0),
+    "Persian Gulf": (51.5, 27.0),
+    "Andaman Sea":  (95.0, 12.0),
+}
 
-with Dataset(ifile,"r") as src, Dataset(ofile, "w") as dst:
-    lon = src.variables['lon'][:]
-    lat = src.variables['lat'][:]
-    # copy global attributes all at once via dictionary
-    dst.setncatts(src.__dict__)
-    # copy dimensions
-    for name, dimension in src.dimensions.items():
-        dst.createDimension(
-            name, (len(dimension) if not dimension.isunlimited() else None))
-    # copy all file data except for the excluded
-    for name, variable in src.variables.items():
-        x = dst.createVariable(newname(name), variable.datatype, variable.dimensions)
-        if name not in ["elevation", "z"]:
-            dst[name][:] = src[name][:]
-        # copy variable attributes all at once via dictionary
-        dst[newname(name)].setncatts(src[name].__dict__)
-    try:
-        bathy = src.variables['elevation'][:]
-    except:
-        bathy = -src.variables['z'][:]
+# Boxes set to land: (lon0, lon1, lat0, lat1) of the cell centres.
+BOX_CUTS = {
+    "Mediterranean": (31.9, 36.5, 30.5, 32.4),     # with the Dead Sea
+    "Gulf of Suez":  (32.0, 33.85, 27.72, 30.5),   # closed at the Strait of Gubal
+}
 
-    # Remove greater than zero values
-    bathy = np.where(bathy > -1.0, 0.0, bathy)
-    land = np.isnan(land_110.mask(lon,lat))
-    bathy[np.where(~land)] = 0.0
+ISLANDS = {}
+CLOSE = {}
 
-    # Remove not connected pixels
-    nj,ni = np.shape(bathy)
-    for i in range(1,ni-1):
-       for j in range(1,nj-1):
-           if bathy[j,i] < 0.0:
-               if all(np.array((bathy[j-1,i],bathy[j+1,i],
-                                bathy[j,i+1],bathy[j,i-1])) > -0.5):
-                   bathy[j,i] = 0.0
+# Adam's Bridge: shoals of 1-3 m between Rameswaram and Mannar, mostly above
+# water; the remap leaves a 5-9 m shelf about 80 km wide. Closed, so Palk Bay
+# exchanges only through Palk Strait to the north.
+CLOSE_LINES = {
+    "Adam's Bridge": [(79.0, 9.32), (79.45, 9.20), (79.75, 9.10), (80.15, 9.05)],
+}
 
-    # FINE TUNE FOR WAS
-    # Med and red sea antennas
-    bathy[397:,0:64] = 0.0
+# Bab-el-Mandeb: the cell averages leave the axis at 78 m (42.5E 13.7N); the
+# GEBCO 15" sill (Hanish) is 142 m. The path follows the deep cells from the
+# southern Red Sea to the Gulf of Aden, and shallower cells go to 142 m.
+STRAITS = {
+    "Bab-el-Mandeb": dict(
+        path=[(42.3, 14.5), (43.4, 12.5), (43.8, 12.35)],
+        depth=142.0, clip=(142.0, None), route="deep"),
+}
 
-    # Shattel arab lake?
-    bathy[416:418,146:148] = 0.0
+# Strait sills reported at the end (two points, one on each side). GEBCO 15"
+# sills between the same points: Bab-el-Mandeb 142 m, Hormuz 65 m (inner
+# Gulf; 83 m at the strait itself), Tiran 212 m (the strait is ~4 km wide,
+# narrower than a cell: left as the remap gives it), Palk Strait 5 m. Adam's
+# Bridge (GEBCO 3 m) is closed, so it has no check: Palk Bay and the Gulf of
+# Mannar meet only around Sri Lanka.
+SILL_CHECKS = {
+    "Bab-el-Mandeb": [(38.5, 20.0), (46.0, 12.5)],    # Red Sea, Gulf of Aden
+    "Hormuz":        [(51.5, 27.0), (58.5, 24.5)],    # Persian Gulf, Gulf of Oman
+    "Tiran":         [(34.75, 28.7), (36.0, 26.5)],   # Gulf of Aqaba, Red Sea
+    "Palk Strait":   [(79.5, 9.9), (80.5, 11.5)],     # Palk Bay, Bay of Bengal
+}
 
-    bathy[319,219:222] = 0.0
-    bathy[361:363,325] = 0.0
-    bathy[348,533] = 0.0
-    bathy[350,533] = 0.0
-    bathy[348,535] = 0.0
-    bathy[349,533] = 0.0
-    bathy[349,536] = 0.0
-    bathy[347,535] = 0.0
-    bathy[350,536] = 0.0
-    bathy[352,536:541] = 0.0
-    bathy[324,560] = 0.0
-    bathy[106,216] = -25.0
-    bathy[61,32] = -25.0
-
-    mask1 = (bathy < 0.0)
-    mask2 = (bathy > -25.0)
-    mask = (mask1 & mask2)
-    bathy = np.where(mask,-25.0,bathy)
-    bathy = np.where(bathy<-5800,-5800,bathy)
-
-    dst.variables['elevation'][:] = bathy
-
-    try:
-        smask = dst.createVariable("mask","u1",("lon","lat"))
-    except:
-        smask = dst.createVariable("mask","u1",("y","x"))
-    smask.standard_name = "sea_binary_mask"
-    smask.units = "1"
-    smask.coordinates = "lat lon"
-    dst.variables['mask'][:] = np.where(bathy > -1,0,1) 
-
-    binfile = os.path.join('../input',os.path.splitext(ofile)[0]+".bin")
-    with open(binfile,"w") as fbin:
-        bathy.astype('>f4').tofile(fbin)
-
-cdo = cdo.Cdo( )
-cdo.selvar("mask",input=ofile, output="mask.nc")
+if __name__ == "__main__":
+    args = zc.parse_args(dict(
+        description="MITgcm bathymetry of WAS",
+        ifile="was_MIT_BATHY.nc", ofile="was_BATHYMETRY.nc",
+        gfile="../grid/was_grid.nc", input_dir="../standalone/WAS/input",
+        rbcs="../grid/was_maskrbcs.nc", mask="was_mask.nc",
+        faces="was_strait_faces.txt", bin="BATHYMETRY.bin"))
+    zc.run(dict(min_depth=MIN_DEPTH, max_depth=MAX_DEPTH,
+                open_sea_fraction=OPEN_SEA_FRACTION, box_cuts=BOX_CUTS,
+                seeds=SEEDS, islands=ISLANDS, close=CLOSE,
+                close_lines=CLOSE_LINES, straits=STRAITS,
+                sill_checks=SILL_CHECKS), args)

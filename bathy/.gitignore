@@ -8,3 +8,13 @@ BATHYMETRY.nc
 mask.nc
 maskrbcs.nc
 strait_faces.txt
+# WAS (GEBCO) outputs and sources
+was_MIT_BATHY.nc
+was_BATHYMETRY.nc
+was_mask.nc
+was_maskrbcs.nc
+was_strait_faces.txt
+*.vrt
+*.zip
+GEBCO_Grid_*.pdf
+*.log

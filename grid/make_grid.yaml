@@ -49,7 +49,7 @@ rbcs:
   # relaxation zone: weight 1 at the boundary down to 1/npoints inside,
   # the largest over the boundaries. The segments are the open boundaries of
   # data.obcs, same 1-based indices: the south and north ones are the first
-  # and last sea rows of the Atlantic box left by bathy/zero_out.py
+  # and last sea rows of the Atlantic box left by bathy/med_zero_out.py
   # (sides: {west: true, ...} ramps from the domain edges instead)
   npoints: 32
   segments:

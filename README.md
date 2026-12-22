@@ -57,7 +57,7 @@ The RegCM5 component is not here described.
   boundaries list them as RBCS segments, each with its own ramp width; MED12
   relaxes on the west side (32 points) and on the south and north rows of
   the Atlantic box, rows 26 and 130 (12 points). These must stay the first
-  and last sea rows left by zero_out.py (which sets the mask to zero on
+  and last sea rows left by med_zero_out.py (which sets the mask to zero on
   land), as in **data.obcs** and **input/config.yaml**.
 
 # Stand alone MITgcm model build
@@ -99,7 +99,7 @@ The RegCM5 component is not here described.
 
   * Fine tuning, binary and mask creation:
 
-     > python3 zero_out.py MIT_BATHY.nc BATHYMETRY.nc ../grid/grid.nc
+     > python3 med_zero_out.py MIT_BATHY.nc BATHYMETRY.nc ../grid/grid.nc
 
     Atlantic cut to the open boundary box, islands, straits routed along their
     real path, removal of the isolated waters and of the one-cell inlets,
@@ -120,6 +120,26 @@ The RegCM5 component is not here described.
     run it after every make_grid.py, which writes the full-width files.
 
     Copy the **mask.nc** file into **ORAS5_MIT** and **ERA5** directories.
+
+  * Indian Ocean (WAS) configuration, from GEBCO 2026 (the four 90x90
+    degree GeoTIFF tiles around 0-180E, joined in a virtual mosaic):
+
+     > cd grid
+     > python3 make_grid.py was_make_grid.yaml
+     > cd ../bathy
+     > gdalbuildvrt gebco_2026_was.vrt gebco_2026_sub_ice_n*_w0.0_e90.0_geotiff.tif \
+                    gebco_2026_sub_ice_n*_w90.0_e180.0_geotiff.tif
+     > python3 remap_bathymetry.py gebco_2026_was.vrt ../grid/was_grid.nc was_MIT_BATHY.nc
+     > python3 was_zero_out.py
+
+    make_grid.py writes the WAS grid (0.11 degrees, 600x440, the 83 tanh
+    levels and the RBCS ramps of the south and east open boundaries) into
+    **../standalone/WAS/input**. was_zero_out.py cuts the Mediterranean and
+    the Gulf of Suez, closes Adam's Bridge, routes Bab-el-Mandeb at the
+    142 m GEBCO sill and writes **was_BATHYMETRY.nc**, **was_mask.nc** and
+    **../standalone/WAS/input/BATHYMETRY.bin**, with the RBCS mask set to
+    zero on land. The steps shared with med_zero_out.py are in
+    **zero_out_common.py**.
 
   * Download ORAS5 dataset in directory ORAS5:
 
