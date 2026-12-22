@@ -1,0 +1,10 @@
+# source bathymetry (22 GB) and generated files
+*.tif
+__pycache__/
+scrip_griddes.nc
+grid_description.des
+MIT_BATHY.nc
+BATHYMETRY.nc
+mask.nc
+maskrbcs.nc
+strait_faces.txt

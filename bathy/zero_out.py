@@ -19,7 +19,11 @@ Steps
   8. diagnostics: sill depth of each strait, faces of the strait channels
   9. write BATHYMETRY.nc (with mask), BATHYMETRY.bin, maskrbcs.bin, mask.nc
 
-Usage:  python zero_out.py [interpolated.nc] [BATHYMETRY.nc]
+Usage:  python zero_out.py [interpolated.nc] [BATHYMETRY.nc] [grid.nc]
+
+grid.nc is the grid_file of grid/make_grid.py (default ../grid/grid.nc): the
+cell corners place the lon/lat points of the edits in the cell that contains
+them, and DXG/DYG give the exact widths of the strait faces.
 """
 
 import heapq
@@ -33,6 +37,7 @@ from scipy import ndimage
 # ============================================================== settings
 IFILE = sys.argv[1] if len(sys.argv) > 1 else "MIT_BATHY.nc"
 OFILE = sys.argv[2] if len(sys.argv) > 2 else "BATHYMETRY.nc"
+GFILE = sys.argv[3] if len(sys.argv) > 3 else "../grid/grid.nc"
 INPUT_DIR = "../input"              # where MITgcm reads its binaries
 RBCS_NC = "maskrbcs.nc"             # updated if present
 FACES_FILE = "strait_faces.txt"
@@ -89,19 +94,32 @@ STRAITS = {
 SILL_CHECKS = {
     "Gibraltar":   [(-6.8, 36.0), (-4.5, 36.2)],
     "Sicily":      [(11.0, 38.0), (13.0, 36.0)],
-    "Otranto":     [(19.0, 41.8), (19.0, 39.3)],
+    "Otranto":     [(18.5, 41.5), (19.0, 39.3)],   # South Adriatic Pit, Ionian
     "Dardanelles": [(25.95, 40.0), (27.5, 40.7)],
     "Bosphorus":   [(28.6, 40.85), (29.6, 41.6)],
     "Kerch":       [(36.6, 44.85), (36.9, 45.8)],
 }
 
 # ============================================================== helpers
-R_EARTH = 6371.0e3
 
 
 def nearest(lon, lat, lo, la):
+    """(j, i) of the cell containing the point lo, la (corners of GFILE);
+    the cell with the nearest centre if the point is in none."""
     d = (lon - lo) ** 2 * np.cos(np.radians(la)) ** 2 + (lat - la) ** 2
-    return np.unravel_index(np.argmin(d), lon.shape)
+    j0, i0 = np.unravel_index(np.argmin(d), lon.shape)
+    c = np.cos(np.radians(la))
+    for dj in (0, -1, 1):
+        for di in (0, -1, 1):
+            j, i = j0 + dj, i0 + di
+            if not (0 <= j < lon.shape[0] and 0 <= i < lon.shape[1]):
+                continue
+            x = (blon[j, i] - lo) * c
+            y = blat[j, i] - la
+            cross = x * np.roll(y, -1) - np.roll(x, -1) * y
+            if (cross >= 0).all():          # corners counterclockwise
+                return j, i
+    return j0, i0
 
 
 def least_cost_path(cost, a, b):
@@ -153,19 +171,6 @@ def sill_depth(depth, a, b):
     return best
 
 
-def spacing(lon, lat, j, i, axis):
-    """Approximate face length (m) of the face shared with the next cell along axis."""
-    if axis == 1:   # U face between (j,i-1) and (j,i): length ~ dy
-        j2, i2 = min(j + 1, lon.shape[0] - 1), i
-        j1 = max(j2 - 1, 0)
-        return R_EARTH * np.hypot(np.radians(lat[j2, i2] - lat[j1, i2]),
-                                  np.radians(lon[j2, i2] - lon[j1, i2]) * np.cos(np.radians(lat[j, i])))
-    i2 = min(i + 1, lon.shape[1] - 1)
-    i1 = max(i2 - 1, 0)
-    return R_EARTH * np.hypot(np.radians(lat[j, i2] - lat[j, i1]),
-                              np.radians(lon[j, i2] - lon[j, i1]) * np.cos(np.radians(lat[j, i])))
-
-
 # ============================================================== read
 with Dataset(IFILE) as src:
     lon = np.asarray(src["lon"][:], dtype=np.float64)
@@ -174,6 +179,17 @@ with Dataset(IFILE) as src:
     wf = np.asarray(src["wet_fraction"][:], dtype=np.float64)
     dmax = np.asarray(src["depth_max"][:], dtype=np.float64)
     gatts = {k: src.getncattr(k) for k in src.ncattrs()}
+
+with Dataset(GFILE) as grd:
+    glon = np.asarray(grd["lon"][:], dtype=np.float64)
+    glat = np.asarray(grd["lat"][:], dtype=np.float64)
+    blon = np.asarray(grd["lon_bnds"][:], dtype=np.float64)
+    blat = np.asarray(grd["lat_bnds"][:], dtype=np.float64)
+    dxg = np.asarray(grd["DXG"][:], dtype=np.float64)
+    dyg = np.asarray(grd["DYG"][:], dtype=np.float64)
+if glon.shape != lon.shape or max(abs(glon - lon).max(), abs(glat - lat).max()) > 1e-4:
+    sys.exit(f"{IFILE} is not on the grid of {GFILE}: remap the bathymetry "
+             "again on this grid")
 
 depth = np.where(elev < 0.0, -elev, 0.0)
 edited = np.zeros(depth.shape, dtype=np.uint8)   # 1 island/close, 2 strait, 3 floor
@@ -227,11 +243,11 @@ for name, s in STRAITS.items():
     for (ja, ia), (jb, ib) in zip(path[:-1], path[1:]):
         if ja == jb:   # zonal step: U point at max(i)
             jf, if_ = ja, max(ia, ib)
-            faces.append((name, "U", jf, if_, spacing(lon, lat, jf, if_, 1),
+            faces.append((name, "U", jf, if_, dyg[jf, if_],
                           min(depth[ja, ia], depth[jb, ib])))
         else:          # meridional step: V point at max(j)
             jf, if_ = max(ja, jb), ia
-            faces.append((name, "V", jf, if_, spacing(lon, lat, jf, if_, 0),
+            faces.append((name, "V", jf, if_, dxg[jf, if_],
                           min(depth[ja, ia], depth[jb, ib])))
 
 # ============================================================== 5/6. connectivity + dead ends
@@ -285,7 +301,7 @@ with open(FACES_FILE, "w") as f:
     f.write("# Velocity faces along the hand-routed straits.\n"
             "# j,i are 1-based (Fortran) indices of the U or V point.\n"
             "# Flow through a U face uses dyG(i,j); through a V face dxG(i,j).\n"
-            "# width_m is approximate; check against your grid files.\n"
+            "# width_m is dyG (U) or dxG (V) of the grid file.\n"
             "# strait  type  j  i  width_m  depth_m\n")
     for name, t, j, i, w, d in faces:
         f.write(f"{name:16s} {t} {j + 1:4d} {i + 1:4d} {w:8.0f} {d:7.1f}\n")

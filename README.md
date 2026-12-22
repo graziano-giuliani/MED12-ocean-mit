@@ -75,26 +75,35 @@ The RegCM5 component is not here described.
 
 # Bathymetry, initial condition and external forcings creation
     
-  * We created EMODnet Mediterranean grid by merging togheter original tiles of
-    EMODnet Bathymetry DTM Tiles [https://emodnet.ec.europa.eu/geoviewer/].
-    Result in Mediterranean_basin.nc here:
+  * Download the EMODnet Digital Terrain Model 2022 (1/16 arc minute, about
+    115 m, GeoTIFF of 22 GB) from https://emodnet.ec.europa.eu/geoviewer/ as
+    **EMODnet_DTM_2022.tif** into the bathy directory. Any bathymetry on a
+    regular lon/lat grid works (GeoTIFF, or netCDF with 1-D lon and lat), with
+    the sea negative.
 
-      `http://clima-dods.ictp.it/MITGCM/Mediterranean_basin.nc`
+  * Average the source on the model cells (python3 with rasterio and numba):
 
-    An ETOPO high resolution dataset for global can instead be had here:
+     > cd bathy
+     > python3 remap_bathymetry.py EMODnet_DTM_2022.tif ../grid/grid.nc MIT_BATHY.nc
 
-      `http://clima-dods.ictp.it/regcm4/SURFACE/ETOPO_BTM_30s.nc`
-
-  * Download any of the above into the bathy directory.
-
-  * For the med, we use a cdo command using a distance weighted remapping
-    using 128 points around the target one.
-
-     > python3 remap_bathymetry.py
+    Every pixel goes to the cell that contains it, from the true corners of
+    **grid.nc** (made by make_grid.py). It takes about a minute on a laptop,
+    mostly to read the file. The output has the wet fraction, mean depth of
+    the wet pixels, deepest pixel and the volume-preserving depth of each cell.
+    The EMODnet file stops at 43E: the cells farther east are land, and the
+    script says so.
 
   * Fine tuning, binary and mask creation:
 
-     > python3 zero_out.py
+     > python3 zero_out.py MIT_BATHY.nc BATHYMETRY.nc ../grid/grid.nc
+
+    Atlantic cut to the open boundary box, islands, straits routed along their
+    real path, removal of the isolated waters and of the one-cell inlets,
+    minimum depth; it prints the sill of the main straits and writes
+    **BATHYMETRY.nc**, **mask.nc**, **../input/BATHYMETRY.bin**, the RBCS mask
+    set to zero on land and **strait_faces.txt** (faces of the straits, with
+    the dxG or dyG width of the grid). The blank tiles (see below) depend on
+    this bathymetry.
 
     Copy the **mask.nc** file into **ORAS5_MIT** and **ERA5** directories.
 
