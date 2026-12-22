@@ -178,13 +178,16 @@ The RegCM5 component is not here described.
     average into the initial condition file. Edit it to suit your
     necessities.
 
-  * Create binary boundary conditions:
+  * Create the initial state, the open-boundary and the RBCS files:
 
-     > python3 produce_bc.py
+     > python3 produce_mitgcm_input.py ic obcs rbcs
 
-  * Compute monthly decadal averages to be used as initial conditions:
-
-     > python3 produce_ic.py
+    **initial/**: mean of the start month and the month before over the
+    decades of ic_decades. **obcs/** and **rbcs/**: one record per month
+    from the month before the start to the end (a missing month stops the
+    script). The open boundaries are read by EXF as calendar monthly means:
+    obcs?period = -1. and obcs?startdate1 = first day of the month before
+    the start in **data.exf** (the script prints it).
 
   * Create external forcings data: 
 

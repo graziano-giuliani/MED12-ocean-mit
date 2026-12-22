@@ -38,6 +38,6 @@ ORAS5 file, as `input/produce_*.py` expect. For WAS, e.g.:
   faces of the cells) and rotated on the MITgcm grid lines from the cell
   corners: `vozocrtx` is the velocity normal to the west face of the cell,
   `vomecrty` normal to the south face. With a synthetic current the error is
-  0.25 % rms on MED12 (0.06 % on WAS). `input/produce_obcs.py` takes the
+  0.25 % rms on MED12 (0.06 % on WAS). `input/produce_mitgcm_input.py` takes the
   normal velocity of a southern or western boundary on the face inside the
   boundary cell, as MITgcm wants.

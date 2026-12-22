@@ -49,14 +49,9 @@ for var in variables:
 
     outname = ("ERA5_"+ var+ '_' + repr(startdate) +
                              '_' + repr(enddate) + '.bin')
-    try:
-        os.unlink(oname)
-    except:
-        pass
-
-    fout = open(outname, "wb")
-    for f,d in zip(files,dates):
-        if d >= startdate and d <= enddate:
-            print(var+": "+repr(d))
-            values = Dataset(f).variables[var][:].data
-            values.astype('>f4').tofile(fout)
+    with open(outname, "wb") as fout:
+        for f,d in zip(files,dates):
+            if d >= startdate and d <= enddate:
+                print(var+": "+repr(d))
+                values = Dataset(f).variables[var][:].data
+                values.astype('>f4').tofile(fout)

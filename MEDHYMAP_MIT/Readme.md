@@ -20,4 +20,4 @@ MITgcm grid in one step, from the original MEDHYMAP yearly files in
 The regions come from the sea mask (connectivity with the Bosphorus and the
 Dardanelles cut), not from grid indices. Output in `temperature/` and
 `salinity/` with the names `medhymap_v2_2_YYYY_ok_monMM.nc` that
-`input/produce_ic.py` reads. Months without ORAS5 are skipped.
+`input/produce_mitgcm_input.py ic` reads. Months without ORAS5 are skipped.

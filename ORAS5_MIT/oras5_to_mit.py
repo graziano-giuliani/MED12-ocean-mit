@@ -25,7 +25,7 @@ west face and vomecrty normal to the south face, as MITgcm wants.
 
 Output: OUT_DIR/<var>/<name of the ORAS5 file>, variable <var> (time, depth,
 y, x) or (time, y, x), computed only on the sea cells of MASK.nc, land 0 as
-before; what input/produce_*.py read.
+before; what input/produce_mitgcm_input.py reads.
 
 Usage:
   python3 oras5_to_mit.py [VAR ...] [--src ../ORAS5] [--out-dir .]

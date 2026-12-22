@@ -23,7 +23,7 @@ the 4 nearest wet points per level within --radius km, level above where
 there is none, linear in depth.
 
 Output: OUT_DIR/{temperature,salinity}/medhymap_v2_2_YYYY_ok_monMM.nc, what
-input/produce_ic.py reads (land 0).
+input/produce_mitgcm_input.py reads (land 0).
 
 Usage:
   python3 medhymap_to_mit.py [YEAR ...] [--src ../MEDHYMAP/orig]

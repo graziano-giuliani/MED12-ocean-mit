@@ -66,15 +66,17 @@
  &EXF_NML_04
  /
 !
+! monthly means (period -1, calendar months, linear between mid-months),
+! the files start the month before startDate_1 (input/produce_mitgcm_input.py)
  &EXF_NML_OBCS
- obcsWstartdate1     = 19790801,
+ obcsWstartdate1     = 19790701,
  obcsWstartdate2     = 00000,
- obcsWperiod         = 2635200.,
- obcsNstartdate1     = 19790801,
+ obcsWperiod         = -1.,
+ obcsNstartdate1     = 19790701,
  obcsNstartdate2     = 00000,
- obcsNperiod         = 2635200.,
- obcsSstartdate1     = 19790801,
+ obcsNperiod         = -1.,
+ obcsSstartdate1     = 19790701,
  obcsSstartdate2     = 00000,
- obcsSperiod         = 2635200.,
+ obcsSperiod         = -1.,
  /
 !
