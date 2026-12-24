@@ -238,6 +238,16 @@ The RegCM5 component is not here described.
 
      > SIZEFILE=SIZE_mine.h EXCH2=1 bash leonardo_install_intelifx.sh
 
+    For Leonardo **code/SIZE_leonardo_blank.h** is ready: tiles 22 x 23 as
+    in SIZE_leonardo.h, 212 active of 480 with the current bathymetry, so
+    the same speed with 212 processes instead of 480 (two 112-core DCGP
+    nodes). With it the install script turns pkg/exch2 on by itself:
+
+     > SIZEFILE=SIZE_leonardo_blank.h bash leonardo_install_intelifx.sh
+
+    If blank_tiles.py prints another number of active tiles for your
+    bathymetry, change nPx in it.
+
     **code/W2_EXCH2_SIZE.h** has room for up to three blank tiles for each
     active one; if MITgcm stops in W2_SET_MAP_TILES make its factor larger.
 
