@@ -12,8 +12,9 @@ the matching .meta file implicitly via MITgcmutils.mds.
 
 Required files in the working directory:
     hFacC.data / hFacC.meta   land/sea mask and grid dimensions
+    hFacW.data, hFacS.data    masks of the u and v points (if missing:
+                              the mask of the tracer points)
     XC.data, YC.data          tracer (C-grid) lon/lat
-    XG.data, YG.data          u/v-point (G-grid) lon/lat
     RC.data                   cell-centre depths (negative, m)
     RF.data                   cell-face depths  (negative, m)
     data, data.pkg, ...       f90 namelist files (written to NC global attrs)
@@ -70,40 +71,72 @@ gmodel = 'ERA5'           # driving_source_id
 gmemb  = 'r1i1p1f1'       # driving_variant_label
 experiment = 'evaluation' # CORDEX experiment_id
 outpath = '.'             # root output directory
-maxx2 = 631
-maxy2 = 362
 regular_ll_grid = False
-nemo_grid = '/leonardo/home/userexternal/ggiulian/project/MITGCM/MED12-ocean-mit/grid/1_coordinates_ORCA_R12.nc'
+# Cut of the NEMO ORCA12 coordinates made by grid/make_grid.py: the model
+# grid with one more cell on each side
+nemo_grid = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         '..', 'grid', '1_coordinates_ORCA_R12.nc')
 # ---- END CONFIGURATION -------------------------------------------------
 
-def getcoordbounds(fname,which,i1,i2,j1,j2):
-    if (which == 'c' or which == 'z'):
-        with Dataset(fname) as mesh:
-            glam = mesh.variables['glamf'][0]
-            gphi =  mesh.variables['gphif'][0]
-    elif which == 'u':
-        with Dataset(fname) as mesh:
-            glam = mesh.variables['glamv'][0]
-            gphi =  mesh.variables['gphiv'][0]
-    elif which == 'v':
-        with Dataset(fname) as mesh:
-            glam = mesh.variables['glamu'][0]
-            gphi =  mesh.variables['gphiu'][0]
-    else:
+def getcoords(fname, which):
+    """
+    Positions and cell corners (SW, SE, NE, NW) of the points of a
+    stagger, from the NEMO coordinates of the cut with its extra cell on
+    each side: the model point (j,i) is the NEMO T point (j+1,i+1), and
+    the MITgcm south-west corner (XG,YG) the NEMO f point (j,i).
+      c, z  T points, corners at the f points
+      u     west face, NEMO u point (j+1,i), corners at the v points
+      v     south face, NEMO v point (j,i+1), corners at the u points
+    Returns (lon, lat, lon_corners, lat_corners), None for others.
+    """
+    centre, corner, sl = {'c': ('t', 'f', (slice(1, -1), slice(1, -1))),
+                          'z': ('t', 'f', (slice(1, -1), slice(1, -1))),
+                          'u': ('u', 'v', (slice(1, -1), slice(0, -2))),
+                          'v': ('v', 'u', (slice(0, -2), slice(1, -1))),
+                          }.get(which, (None, None, None))
+    if centre is None:
         return None
-    lon_corners = np.stack([
-          np.roll(np.roll(glam, 1, axis=0), 1, axis=1),  # SW: glam[j-1, i-1]
-          np.roll(glam, 1, axis=0),                      # SE: glam[j-1, i]
-          glam,                                          # NE: glam[j, i]
-          np.roll(glam, 1, axis=1),                      # NW: glam[j, i-1]
-        ], axis=-1)
-    lat_corners = np.stack([
-          np.roll(np.roll(gphi, 1, axis=0), 1, axis=1),
-          np.roll(gphi, 1, axis=0),
-          gphi,
-          np.roll(gphi, 1, axis=1),
-        ], axis=-1)
-    return(lon_corners[j1:j2,i1:i2,:],lat_corners[j1:j2,i1:i2,:])
+    with Dataset(fname) as mesh:
+        lon = mesh.variables['glam' + centre][0][sl]
+        lat = mesh.variables['gphi' + centre][0][sl]
+        glam = mesh.variables['glam' + corner][0]
+        gphi = mesh.variables['gphi' + corner][0]
+    corners = [(slice(0, -2), slice(0, -2)),   # SW
+               (slice(0, -2), slice(1, -1)),   # SE
+               (slice(1, -1), slice(1, -1)),   # NE
+               (slice(1, -1), slice(0, -2))]   # NW
+    lon_corners = np.stack([glam[c] for c in corners], axis=-1)
+    lat_corners = np.stack([gphi[c] for c in corners], axis=-1)
+    return lon, lat, lon_corners, lat_corners
+
+def grid_angles(fname):
+    """
+    Cosine and sine of the angle of the grid x axis with the east at the
+    T points, from the NEMO coordinates of the cut: the x axis from the u
+    points on the two sides of the cell, the y axis from the v points,
+    averaged. Not AngleCS and AngleSN of MITgcm, which are wrong on the
+    cells next to a blank tile.
+    """
+    with Dataset(fname) as mesh:
+        lat = np.radians(mesh.variables['gphit'][0][1:-1, 1:-1])
+        lu = mesh.variables['glamu'][0]
+        pu = mesh.variables['gphiu'][0]
+        lv = mesh.variables['glamv'][0]
+        pv = mesh.variables['gphiv'][0]
+    def lon_diff(a, b):
+        return (a - b + 180.0) % 360.0 - 180.0
+    # x axis: east u point minus west u point
+    xe = lon_diff(lu[1:-1, 1:-1], lu[1:-1, 0:-2]) * np.cos(lat)
+    xn = pu[1:-1, 1:-1] - pu[1:-1, 0:-2]
+    # y axis: north v point minus south v point, turned by -90 degrees
+    ye = pv[1:-1, 1:-1] - pv[0:-2, 1:-1]
+    yn = -lon_diff(lv[1:-1, 1:-1], lv[0:-2, 1:-1]) * np.cos(lat)
+    nx = np.hypot(xe, xn)
+    ny = np.hypot(ye, yn)
+    cs = xe / nx + ye / ny
+    sn = xn / nx + yn / ny
+    norm = np.hypot(cs, sn)
+    return cs / norm, sn / norm
 
 table_map = {'mon': 'Omon',
              'day': 'Oday'}
@@ -395,7 +428,7 @@ names = {
      'long_name'     : 'Eastward Sea Water Velocity',
      'units'         : 'm s-1',
      'notes'         : 'none',
-     'comment'       : 'Output from MITgcm',
+     'comment'       : 'Output from MITgcm, moved to the cell centres and rotated to east and north',
      'dimensions'    : 3,
      'stagger'       : 'u',
      'coordinates'   : 'lat lon',
@@ -406,7 +439,7 @@ names = {
      'units'         : 'm s-1',
      'dimensions'    : 3,
      'notes'         : 'none',
-     'comment'       : 'Output from MITgcm',
+     'comment'       : 'Output from MITgcm, moved to the cell centres and rotated to east and north',
      'stagger'       : 'v',
      'coordinates'   : 'lat lon',
                           },
@@ -498,7 +531,56 @@ names = {
          #                },
           }
 
-mask = np.fromfile('hFacC.data','>f4').reshape((1,NZ,NY,NX)) > 0.0
+def readmask(fname):
+    return np.fromfile(fname, '>f4').reshape((1,NZ,NY,NX)) > 0.0
+
+masks = {'c': readmask('hFacC.data')}
+for st, fname in (('u', 'hFacW.data'), ('v', 'hFacS.data')):
+    masks[st] = readmask(fname) if os.path.exists(fname) else masks['c']
+
+# The currents UVEL and VVEL are along the grid axes, on the west and
+# south faces of the cells. Both are moved to the cell centres (mean of
+# the open faces) and rotated to east and north with the grid angle.
+rotated = {'UVEL': 0, 'VVEL': 1}
+angle_cs, angle_sn = grid_angles(nemo_grid)
+
+def to_centre(f, axis):
+    """
+    Mean of the two faces of each cell along axis (NaN on land faces);
+    zero where both faces are closed, as in a one-cell inlet.
+    """
+    pad = [(0, 0)] * f.ndim
+    pad[axis] = (0, 1)
+    g = np.pad(f, pad, constant_values=np.nan)
+    lo = np.take(g, range(0, g.shape[axis] - 1), axis=axis)
+    hi = np.take(g, range(1, g.shape[axis]), axis=axis)
+    n = np.isfinite(lo).astype(np.float32) + np.isfinite(hi)
+    with np.errstate(invalid='ignore'):
+        return np.where(n > 0, (np.nan_to_num(lo) + np.nan_to_num(hi)) / n,
+                        0.0)
+
+def east_north(binfile, which, shape):
+    """Eastward (which 0) or northward (1) current at the cell centres."""
+    comp = {}
+    for v, st, axis in (('UVEL', 'u', -1), ('VVEL', 'v', -2)):
+        fname = binfile.replace(names_order[which], v)
+        if not os.path.exists(fname):
+            # already converted and moved
+            fname = os.path.join('mitgcm_output', os.path.basename(fname))
+        if not os.path.exists(fname):
+            print('Missing', fname, 'to rotate the currents')
+            return None
+        rv = np.fromfile(fname, '>f4',
+                         count = int(np.prod(shape))).reshape(shape)
+        comp[v] = to_centre(np.where(masks[st], rv, np.nan), axis)
+    u, v = comp['UVEL'], comp['VVEL']
+    if which == 0:
+        h = angle_cs * u - angle_sn * v
+    else:
+        h = angle_sn * u + angle_cs * v
+    return np.where(masks['c'], h, np.nan)
+
+names_order = ('UVEL', 'VVEL')
 
 for binfile in sys.argv[1:]:
     name = os.path.basename(os.path.splitext(binfile)[0])
@@ -530,48 +612,29 @@ for binfile in sys.argv[1:]:
 
     print(vname,s_ym)
 
-    if names[vname]['stagger'] == 'c':
-      lonfile = 'XC.data'
-      latfile = 'YC.data'
-      nnx1 = 0
-      nnx2 = maxx2
-      nny1 = 0
-      nny2 = maxy2
-    elif names[vname]['stagger'] == 'u':
-      lonfile = 'XG.data'
-      latfile = 'YC.data'
-      nnx1 = 0
-      nnx2 = maxx2
-      nny1 = 0
-      nny2 = maxy2
-    elif names[vname]['stagger'] == 'v':
-      lonfile = 'XC.data'
-      latfile = 'YG.data'
-      nnx1 = 0
-      nnx2 = maxx2
-      nny1 = 0
-      nny2 = maxy2
-    elif names[vname]['stagger'] == 'z':
-      lonfile = 'XC.data'
-      latfile = 'YC.data'
-      nnx1 = 0
-      nnx2 = maxx2
-      nny1 = 0
-      nny2 = maxy2
-    else:
-      lonfile = 'XC.data'
-      latfile = 'YC.data'
-      nnx1 = 0
-      nnx2 = NX
-      nny1 = 0
-      nny2 = NY
+    # the rotated currents are at the cell centres
+    stagger = 'c' if vname in rotated else names[vname]['stagger']
 
+    # the whole model grid
+    nnx1 = 0
+    nnx2 = NX
+    nny1 = 0
+    nny2 = NY
+
+    # positions and corners from the NEMO grid: XC and YC of the model are
+    # zero on the blank tiles (pkg/exch2), they are used only on a regular
+    # grid
     cbounds = None
-    lon = np.fromfile(lonfile, '>f4').reshape((NY,NX))
-    lat = np.fromfile(latfile, '>f4').reshape((NY,NX))
+    lon = np.fromfile('XC.data', '>f4').reshape((NY,NX))
+    lat = np.fromfile('YC.data', '>f4').reshape((NY,NX))
     if not regular_ll_grid:
-        cbounds = getcoordbounds(nemo_grid,names[vname]['stagger'],
-                                 nnx1,nnx2,nny1,nny2)
+        coords = getcoords(nemo_grid, stagger)
+        if coords:
+            if coords[0].shape != (NY, NX):
+                print('The NEMO grid', nemo_grid, 'is not the model grid')
+                sys.exit(1)
+            lon, lat = coords[0], coords[1]
+            cbounds = coords[2:]
 
     if cbounds:
         xbnds = xr.DataArray(name = 'lon_bnds',
@@ -643,6 +706,7 @@ for binfile in sys.argv[1:]:
         coords = dict(lon = xlon, lat = xlat, time = xtime)
         count = NY*NX
         rv = np.fromfile(binfile, '>f4', count = count).reshape(1,NY,NX)
+        mask = masks.get(stagger, masks['c'])
         h = np.where(mask[0,0,:,:],rv,np.nan)
     elif names[vname]['dimensions'] == 3:
         coords = dict(lon = xlon, lat = xlat, depth = xdepth, time = xtime)
@@ -653,9 +717,15 @@ for binfile in sys.argv[1:]:
                             count = count).reshape(1,NZ,NY,NX)
         else:
             dims = ["time","depth","lat","lon"]
-            rv = np.fromfile(binfile, '>f4',
-                        count = count).reshape(1,NZ,NY,NX)
-            h = np.where(mask,rv,np.nan)
+            if vname in rotated:
+                h = east_north(binfile, rotated[vname], (1,NZ,NY,NX))
+                if h is None:
+                    continue
+            else:
+                rv = np.fromfile(binfile, '>f4',
+                            count = count).reshape(1,NZ,NY,NX)
+                mask = masks.get(stagger, masks['c'])
+                h = np.where(mask,rv,np.nan)
     else:
         if vname == 'pickup':
             dims = ["time","field","lat","lon"]
@@ -726,7 +796,7 @@ for binfile in sys.argv[1:]:
     ds.attrs['grid_label'] = 'gn'
     ds.attrs['frequency'] = cfrq
     ds.attrs['variable_id'] = infname
-    ds.attrs['version_realization'] = 'v1-r1'
+    ds.attrs['version_realization'] = 'v2-r1'
     ds.attrs['version_realization_info'] = 'none'
     ds.attrs['activity_participation'] = 'DD'
     ds.attrs['cohort'] = 'Registered'
@@ -759,19 +829,21 @@ for binfile in sys.argv[1:]:
         opath = '.'
     else:
         opath = os.path.join(outpath,'CORDEX-CMIP6','DD',domain,myinst,
-              gmodel,experiment,gmemb,'RegCM-ES1-1','v1-r1',cfrq,
+              gmodel,experiment,gmemb,'RegCM-ES1-1','v2-r1',cfrq,
               infname)
         os.makedirs(opath,exist_ok=True)
+    # the name ends with the last day (month) in the period
+    l_ym = e_ym - relativedelta(seconds=1)
     if cfrq == 'day':
       ncfile = os.path.join(opath, infname + '_' + domain + '_' + gmodel +
             '_' + experiment + '_' + gmemb + '_' + myinst +
-            '_RegCM-ES1-1_v1-r1_'+cfrq+'_'+
-            s_ym.strftime('%Y%m%d') + '-' + e_ym.strftime('%Y%m%d') + '.nc')
+            '_RegCM-ES1-1_v2-r1_'+cfrq+'_'+
+            s_ym.strftime('%Y%m%d') + '-' + l_ym.strftime('%Y%m%d') + '.nc')
     else:
       ncfile = os.path.join(opath, infname + '_' + domain + '_' + gmodel +
             '_' + experiment + '_' + gmemb + '_' + myinst +
-            '_RegCM-ES1-1_v1-r1_'+cfrq+'_'+
-            s_ym.strftime('%Y%m') + '-' + e_ym.strftime('%Y%m') + '.nc')
+            '_RegCM-ES1-1_v2-r1_'+cfrq+'_'+
+            s_ym.strftime('%Y%m') + '-' + l_ym.strftime('%Y%m') + '.nc')
     encode = { infname : { 'zlib': True,
                            'complevel' : 6,
                            'significant_digits' : 4,

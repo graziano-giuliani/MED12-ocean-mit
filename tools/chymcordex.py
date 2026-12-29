@@ -1,11 +1,27 @@
 #!/usr/bin/env python3
+"""
+chymcordex.py: CORDEX-CMIP6 style daily files from the CHyM_cpl output.
+
+Usage:
+    chymcordex.py chym_med_output/chym_dis_YYYYMMDDHH.nc [...]
+
+Each input is a monthly file of daily means written by CHyM_cpl
+(chym_out): time in days since the first day of the file, with
+time_bnds, the river discharge (dis), the runoff from the land surface
+(ro) and the discharge into the sea at the outlets (dis_sea). On a
+regular grid lon and lat are 1-D, with their bounds; on any other grid
+2-D. One output file for each variable and input file, named after the
+first and last day of its records. The &iniparam namelist of
+chym.namelist, read in the current directory, is written in the global
+attributes.
+"""
 
 import os
 import sys
 import datetime
-import dateutil
 import uuid
 import numpy as np
+import cftime
 import f90nml
 from netCDF4 import Dataset
 
@@ -16,94 +32,127 @@ ginst = 'ECMWF'
 gmodel = 'ERA5'
 gmemb = 'r1i1p1f1'
 experiment = 'evaluation'
-start_simulation = '1979-08-01 00:00:00'
 outpath = '.'
 # End Setup
 
-names = { 'dis' : { 'esgf_name'     : 'friver',
-                    'standard_name' : 'water_flux_to_downstream',
-                    'long_name'     : 'River Discharge',
-                    'units'         : 'm3 s-1',
-                    'cell_methods'  : 'area: mean time: mean',
-                    'coordinates'   : 'lat lon',
-                  },
-          'ro'  : { 'esgf_name'     : 'iroff',
-                    'standard_name' : 'runoff_flux',
-                    'long_name'     : 'Total runoff routed into river',
-                    'units'         : 'kg m-2 s-1',
-                    'cell_methods'  : 'area: mean time: mean',
-                    'coordinates'   : 'lat lon',
-                  },
-        }
+FILL = np.float32(1.0e20)
 
-for ncfile in sys.argv[1:]:
-    dsin = Dataset(ncfile, 'r')
-    for var in names.keys( ):
-        if not var in dsin.variables:
+# Input variable -> output name, with the conversion to the output units
+# (standard_name and long_name: those of the input when not given)
+names = {'dis': {'esgf_name': 'friver',
+                 'units': 'm3 s-1',
+                 'factor': 1.0},
+         'ro': {'esgf_name': 'iroff',
+                'standard_name': 'runoff_flux',
+                'long_name': 'Total runoff routed into river',
+                'units': 'kg m-2 s-1',
+                # m s-1 of water -> kg m-2 s-1
+                'factor': 1000.0},
+         'dis_sea': {'esgf_name': 'rivo',
+                     'units': 'm3 s-1',
+                     'factor': 1.0},
+         }
+
+
+def dates_of(dsin):
+    """First and last day of the records, from time_bnds when present."""
+    time = dsin.variables['time']
+    cal = getattr(time, 'calendar', 'standard')
+    if 'time_bnds' in dsin.variables:
+        tb = dsin.variables['time_bnds'][:]
+        first = cftime.num2date(tb[0, 0], time.units, cal)
+        # the upper bound is midnight after the last day
+        last = cftime.num2date(tb[-1, 1] - 0.5, time.units, cal)
+    else:
+        t = time[:]
+        first = cftime.num2date(t[0], time.units, cal)
+        last = cftime.num2date(t[-1], time.units, cal)
+    return first, last
+
+
+def copy_var(dsin, dsout, name, dims=None):
+    vin = dsin.variables[name]
+    vout = dsout.createVariable(name, vin.dtype, dims or vin.dimensions)
+    vout.setncatts({k: vin.getncattr(k) for k in vin.ncattrs()
+                    if k not in ('_FillValue', 'missing_value')})
+    vout[:] = vin[:]
+    return vout
+
+
+try:
+    nml = f90nml.read('chym.namelist')['iniparam']
+except (OSError, KeyError):
+    print('chym.namelist not found here: no model parameters in the files')
+    nml = {}
+
+for infile in sys.argv[1:]:
+    dsin = Dataset(infile, 'r')
+    first, last = dates_of(dsin)
+    lon = dsin.variables['lon']
+    regular = lon.ndim == 1
+    if regular:
+        step = abs(float(lon[1] - lon[0]))
+        grid = f'regular latitude-longitude grid, {step:.3f} degrees'
+    else:
+        grid = 'CHyM curvilinear grid'
+    for var in names.keys():
+        if var not in dsin.variables:
             continue
+        spec = names[var]
+        vin = dsin.variables[var]
+        infname = spec['esgf_name']
 
-        infname = names[var]['esgf_name']
-        ftime = dsin.variables['time'][:]
-        stime = int(ftime[0])
-        etime = int(ftime[-1])
-        s_ymd = (datetime.datetime.fromisoformat(start_simulation)+
-                 datetime.timedelta(days=stime))
-        e_ymd = (datetime.datetime.fromisoformat(start_simulation)+
-                 datetime.timedelta(days=etime))
-
-        lon = dsin.variables['lon'][:]
-        lat = dsin.variables['lat'][:]
-
-        opath = os.path.join(outpath,'CORDEX-CMIP6','DD',domain,myinst,
-                gmodel,experiment,gmemb,'RegCM-ES1-1','v1-r1','day',
-                infname)
-        os.makedirs(opath,exist_ok=True)
+        opath = os.path.join(outpath, 'CORDEX-CMIP6', 'DD', domain, myinst,
+                             gmodel, experiment, gmemb, 'RegCM-ES1-1',
+                             'v2-r1', 'day', infname)
+        os.makedirs(opath, exist_ok=True)
         ncfile = os.path.join(opath, infname + '_' + domain + '_' + gmodel +
-                '_' + experiment + '_' + gmemb + '_' + myinst +
-                '_RegCM-ES1-1_v1-r1_' + s_ymd.strftime('%Y%m%d') + '-' +
-                e_ymd.strftime('%Y%m%d') + '.nc')
-        dsout = Dataset(ncfile,'w')
+                              '_' + experiment + '_' + gmemb + '_' + myinst +
+                              '_RegCM-ES1-1_v2-r1_day_' +
+                              first.strftime('%Y%m%d') + '-' +
+                              last.strftime('%Y%m%d') + '.nc')
+        dsout = Dataset(ncfile, 'w')
         for name, dimension in dsin.dimensions.items():
             dsout.createDimension(
-                name, (len(dimension) if not dimension.isunlimited() else None))
-        xlon = dsout.createVariable('lon','f8',('lat','lon'))
-        xlon.standard_name = 'longitude'
-        xlon.long_name = 'Longitude'
-        xlon.units = 'degrees_east'
-        xlat = dsout.createVariable('lat','f8',('lat','lon'))
-        xlat.standard_name = 'latitude'
-        xlat.long_name = 'Latitude'
-        xlat.units = 'degrees_north'
-        xtime = dsout.createVariable('time','f8',('time'))
-        xtime.setncatts(dsin.variables['time'].__dict__)
-        xvar = dsout.createVariable(infname,'f4',('time','lat','lon'),
-                compression='zlib',complevel=6,significant_digits=4)
-        xvar.standard_name = names[var]['standard_name']
-        xvar.long_name = names[var]['long_name']
-        xvar.units = names[var]['units']
-        xvar.coordinates = names[var]['coordinates']
+                name, (len(dimension) if not dimension.isunlimited()
+                       else None))
+        for c in ('lon', 'lat', 'lon_bnds', 'lat_bnds', 'time',
+                  'time_bnds'):
+            if c in dsin.variables:
+                copy_var(dsin, dsout, c)
+        xvar = dsout.createVariable(infname, 'f4', vin.dimensions,
+                                    fill_value=FILL, compression='zlib',
+                                    complevel=6, significant_digits=4)
+        xvar.standard_name = spec.get(
+            'standard_name', getattr(vin, 'standard_name', ''))
+        xvar.long_name = spec.get('long_name',
+                                  getattr(vin, 'long_name', var))
+        xvar.units = spec['units']
+        xvar.cell_methods = 'area: mean time: mean'
+        if hasattr(vin, 'comment'):
+            xvar.comment = vin.comment
+        if not regular:
+            xvar.coordinates = 'lat lon'
+        # masked where the input has its fill value (off the network)
+        xvar[:] = np.ma.masked_invalid(vin[:] * spec['factor'])
 
-        xlon[:] = lon
-        xlat[:] = lat
-
-        now = datetime.datetime.now( ).isoformat( )
+        now = datetime.datetime.now().isoformat()
         dsout.Conventions = "CF-1.11"
         dsout.creation_date = now
-        dsout.tracking_id = 'hdl:21.14103/'+str(uuid.uuid4( ))
-        dsout.description = domain+' simulation'
-        dsout.title = 'ICTP Regional Climate Coupled Model V1.1'
-        dsout.references = 'https://github.com/graziano-giuliani/MED12-ocean-mit'
+        dsout.tracking_id = 'hdl:21.14103/' + str(uuid.uuid4())
+        dsout.description = domain + ' simulation'
         dsout.activity_id = 'CORDEX'
-        dsout.model_revision = '1.1'
         dsout.contact = 'ggiulian@ictp.it'
         dsout.experiment_id = experiment
         dsout.domain = 'Mediterranean'
         dsout.domain_id = domain
-        dsout.grid = 'NEMO ORCA tripolar resolution 1/12 deg'
+        dsout.grid = grid
         if experiment == 'evaluation':
-            dsout.driving_experiment = 'reanalysis simulation of the recent past'
+            dsout.driving_experiment = \
+                'reanalysis simulation of the recent past'
         elif experiment == 'historical':
-            dsout.driving_experiment = 'scenario simulation of the recent past'
+            dsout.driving_experiment = \
+                'scenario simulation of the recent past'
         else:
             dsout.driving_experiment = 'future scenario simulation'
         dsout.driving_experiment_id = experiment
@@ -112,37 +161,38 @@ for ncfile in sys.argv[1:]:
         dsout.driving_variant_label = gmemb
         dsout.frequency = 'day'
         dsout.table_id = 'Table day'
-        dsout.institution = 'The Abdus Salam International Centre for Theoretical Physics, Trieste, Italy'
+        dsout.institution = ('The Abdus Salam International Centre for '
+                             'Theoretical Physics, Trieste, Italy')
         dsout.institution_id = myinst
-        dsout.license = 'https://cordex.org/data-access/cordex-cmip6-data/cordex-cmip6-terms-of-use'
+        dsout.license = ('https://cordex.org/data-access/cordex-cmip6-data/'
+                         'cordex-cmip6-terms-of-use')
         dsout.mip_era = 'CMIP6'
         dsout.product = 'model-output'
         dsout.project_id = 'CORDEX-CMIP6'
-        dsout.source = 'The Regional Earth System Model RegCM-ES version 1.1 based on RegCM v5.0, MITgcm v6.9d and CHyM (2025)'
+        dsout.source = ('The Regional Earth System Model RegCM-ES version '
+                        '1.1 based on RegCM v5.0, MITgcm v6.9d and CHyM '
+                        '(2025)')
         dsout.source_id = 'RegCM-ES1-1'
         dsout.source_type = 'AORCM'
         dsout.realm = 'land'
-        dsout.version_realization = 'v1-r1'
+        dsout.variable_id = infname
+        dsout.version_realization = 'v2-r1'
         dsout.version_realization_info = 'none'
         dsout.activity_participation = 'DD'
         dsout.cohort = 'Registered'
-        dsout.further_info_url = 'https://www.medcordex.eu/Med-CORDEX-2_baseline-runs_protocol.pdf'
+        dsout.further_info_url = ('https://www.medcordex.eu/'
+                                  'Med-CORDEX-2_baseline-runs_protocol.pdf')
         dsout.label = 'RegCM-ES1-1'
-        dsout.label_extended = 'The Regional Earth System Model RegCM-ES version 1.1 based on RegCM v5.0, MITgcm v6.9d and CHyM (2025)'
+        dsout.label_extended = dsout.source
         dsout.release_year = '2025'
-        dsout.title = 'ICTP Regional Climatic Coupled model V1.1'
-        dsout.references = 'https://github.com/graziano-giuliani/MED12-ocean-mit'
+        dsout.title = 'ICTP Regional Climate Coupled Model V1.1'
+        dsout.references = \
+            'https://github.com/graziano-giuliani/MED12-ocean-mit'
         dsout.model_revision = '1.1'
-        dsout.history = now+': Created by RegCM-ES1-1 model run'
+        dsout.history = now + ': Created by RegCM-ES1-1 model run'
+        for a in nml.keys():
+            dsout.setncattr(a, str(nml[a]))
+        dsout.close()
+        print('written', ncfile)
 
-        att1 = f90nml.read('chym.namelist')
-        for a in att1['iniparam'].keys( ):
-            dsout.setncattr(a, str(att1['iniparam'][a]))
-
-        for it in range(len(dsin.dimensions['time'])):
-            xtime[it] = ftime[it]
-            xvar[it,Ellipsis] = dsin.variables[var][it,Ellipsis]
-
-        dsout.close( )
-
-    dsin.close( )
+    dsin.close()
