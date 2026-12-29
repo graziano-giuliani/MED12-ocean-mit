@@ -857,6 +857,10 @@ for binfile in sys.argv[1:]:
         continue
     if 'pickup' in vname:
         continue
+    elif (os.path.abspath(os.path.dirname(binfile)) ==
+          os.path.abspath('mitgcm_output')):
+        # written there by MITgcm (path in data.diagnostics): kept
+        continue
     else:
         try:
             os.mkdir('mitgcm_output')
@@ -864,11 +868,15 @@ for binfile in sys.argv[1:]:
             pass
         metafile = os.path.splitext(binfile)[0]+'.meta'
         try:
-            os.rename(binfile, os.path.join('mitgcm_output',binfile))
-            os.rename(metafile, os.path.join('mitgcm_output',metafile))
+            os.rename(binfile, os.path.join('mitgcm_output',
+                             os.path.basename(binfile)))
+            os.rename(metafile, os.path.join('mitgcm_output',
+                             os.path.basename(metafile)))
         except:
             try:
-                shutil.move(binfile, os.path.join('mitgcm_output',binfile))
-                shutil.move(metafile, os.path.join('mitgcm_output',metafile))
+                shutil.move(binfile, os.path.join('mitgcm_output',
+                             os.path.basename(binfile)))
+                shutil.move(metafile, os.path.join('mitgcm_output',
+                             os.path.basename(metafile)))
             except:
                 pass
