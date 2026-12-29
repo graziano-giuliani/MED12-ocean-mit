@@ -12,7 +12,18 @@ if [ "${EXCH2:-0}" = 1 ]; then
   EXTRA="-enable=exch2"
 fi
 cd $PRJ/code && ln -sf $SIZEFILE SIZE.h && cd $PRJ
-mkdir -p $PRJ/build && cd $PRJ/build
+mkdir -p $PRJ/build
+# A file added to code/ after a first build: the build directory still
+# links the MITgcm source, and make depend keeps a link that exists. Drop
+# the link, and what was made from it, so that the code/ copy is used.
+for f in $PRJ/code/*.F $PRJ/code/*.h; do
+  b=$PRJ/build/$(basename $f)
+  if [ -L $b ] && [ "$(readlink $b)" != "$f" ]; then
+    echo "build: $(basename $f) now from code/"
+    rm -f $b ${b%.*}.f ${b%.*}.o
+  fi
+done
+cd $PRJ/build
 
 # mpif.h goes through the C preprocessor, which does not know its path
 for d in $(mpifort --showme:incdirs 2>/dev/null) /usr/include

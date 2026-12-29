@@ -12,8 +12,10 @@ Grid types (key `horizontal.type` in the YAML file):
 
 Outputs (paths in the `output` section, a missing key skips that output):
 
-  mitgcm_dir   the 16 big-endian float32 files read by MITgcm with
-               usingCurvilinearGrid = .TRUE. (LONC.bin ... RAZ.bin)
+  mitgcm_dir   the 18 big-endian float32 files read by MITgcm with
+               usingCurvilinearGrid = .TRUE. (LONC.bin ... RAZ.bin, and
+               ANGLECS.bin, ANGLESN.bin, read by the ini_curvilinear_grid.F
+               of coupled/MITgcm/code)
   grid_file    netCDF with all the grid fields, CF lon/lat with cell bounds
   scrip_file   SCRIP grid file (for ESMF/cdo weights)
   griddes      cdo grid description (with cell bounds)
@@ -31,6 +33,8 @@ MITgcm conventions used for the binary files, cell (j,i):
   dxC    from centre i-1 to i (at the U point), dyC from j-1 to j (V point)
   dxV    from V point i-1 to i (at the corner), dyU from U point j-1 to j
   rA     cell, rAw  around the U point, rAs around V, rAz around the corner
+  AngleCS, AngleSN  cosine and sine of the angle of the grid x axis with
+         the east at the centre (east = CS*u - SN*v, north = SN*u + CS*v)
 """
 
 import os
@@ -45,7 +49,8 @@ ORCA_VARS = ("glamt", "glamu", "glamv", "glamf",
              "gphit", "gphiu", "gphiv", "gphif",
              "e1t", "e1u", "e1v", "e1f", "e2t", "e2u", "e2v", "e2f")
 NAMES = ("LONC", "LATC", "LONG", "LATG", "DXF", "DYF", "DXG", "DYG",
-         "DXC", "DYC", "DXV", "DYU", "RA", "RAW", "RAS", "RAZ")
+         "DXC", "DYC", "DXV", "DYU", "RA", "RAW", "RAS", "RAZ",
+         "ANGLECS", "ANGLESN")
 
 
 # ================================================================ horizontal
@@ -94,6 +99,8 @@ def separable_grid(lon_e, lat_e, lat_c, radius):
     # cell corners, counterclockwise from south-west
     lo = (lon_e[1:nx + 1], lon_e[2:nx + 2], lon_e[2:nx + 2], lon_e[1:nx + 1])
     la = (lat_e[1:ny + 1], lat_e[1:ny + 1], lat_e[2:ny + 2], lat_e[2:ny + 2])
+    g["ANGLECS"] = np.ones((ny, nx))         # rows are parallels
+    g["ANGLESN"] = np.zeros((ny, nx))
     g["lon_bnds"] = np.stack([grid2(np.ones(ny), x) for x in lo], axis=-1)
     g["lat_bnds"] = np.stack([grid2(y, one_x) for y in la], axis=-1)
     return g
@@ -130,6 +137,30 @@ def make_mercator(c, radius):
     y_e, ny = edges(y(c["south"]), y(c["north"]), step)
     y_c = 0.5 * (y_e[:-1] + y_e[1:])     # centre: middle in Mercator y
     return separable_grid(lon_e, lat(y_e), lat(y_c), radius)
+
+
+def orca_angles(v):
+    """
+    Cosine and sine of the angle of the grid x axis with the east at the T
+    points, from the geometry of the cut with its halo: the x axis from
+    the u points on the two sides of the cell, the y axis from the v
+    points, averaged. Not from the face lengths, which narrow_straits.py
+    changes.
+    """
+    lat = np.radians(v["gphit"][1:-1, 1:-1])
+
+    def lon_diff(a, b):
+        return (a - b + 180.0) % 360.0 - 180.0
+
+    lu, pu, lv, pv = v["glamu"], v["gphiu"], v["glamv"], v["gphiv"]
+    xe = lon_diff(lu[1:-1, 1:-1], lu[1:-1, 0:-2]) * np.cos(lat)
+    xn = pu[1:-1, 1:-1] - pu[1:-1, 0:-2]
+    ye = pv[1:-1, 1:-1] - pv[0:-2, 1:-1]        # y axis turned by -90
+    yn = -lon_diff(lv[1:-1, 1:-1], lv[0:-2, 1:-1]) * np.cos(lat)
+    nx, ny = np.hypot(xe, xn), np.hypot(ye, yn)
+    cs, sn = xe / nx + ye / ny, xn / nx + yn / ny
+    norm = np.hypot(cs, sn)
+    return cs / norm, sn / norm
 
 
 def make_orca(c, radius):
@@ -192,6 +223,7 @@ def make_orca(c, radius):
     g["RAW"] = g["DXC"] * g["DYG"]
     g["RAS"] = g["DXG"] * g["DYC"]
     g["RAZ"] = g["DXV"] * g["DYU"]
+    g["ANGLECS"], g["ANGLESN"] = orca_angles(v)
     corners = ((slice(0, -2), slice(0, -2)), (slice(0, -2), slice(1, -1)),
                (slice(1, -1), slice(1, -1)), (slice(1, -1), slice(0, -2)))
     g["lon_bnds"] = np.stack([v["glamf"][k] for k in corners], axis=-1)

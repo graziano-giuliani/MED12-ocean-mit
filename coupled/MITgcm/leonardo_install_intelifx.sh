@@ -20,7 +20,18 @@ if [ "${EXCH2:-0}" = 1 ]; then
   echo "pkg/exch2 on: the run directory needs data.exch2 for $SIZEFILE"
 fi
 cd $PRJ/code && ln -sf $SIZEFILE SIZE.h && cd $PRJ
-mkdir -p $PRJ/build && cd $PRJ/build
+mkdir -p $PRJ/build
+# A file added to code/ after a first build: the build directory still
+# links the MITgcm source, and make depend keeps a link that exists. Drop
+# the link, and what was made from it, so that the code/ copy is used.
+for f in $PRJ/code/*.F $PRJ/code/*.h; do
+  b=$PRJ/build/$(basename $f)
+  if [ -L $b ] && [ "$(readlink $b)" != "$f" ]; then
+    echo "build: $(basename $f) now from code/"
+    rm -f $b ${b%.*}.f ${b%.*}.o
+  fi
+done
+cd $PRJ/build
 
 $MIT/tools/genmake2 -rootdir=$MIT \
    -of=$PRJ/opt/ictp_leonardo_intel.cfg -mods=$PRJ/code \
