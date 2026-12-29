@@ -17,9 +17,9 @@
  OBNsFile = 'mit_obcs/North_vosaline_197907_198709.data',
  OBNuFile = 'mit_obcs/North_vozocrtx_197907_198709.data',
  OBNvFile = 'mit_obcs/North_vomecrty_197907_198709.data',
- OB_Iwest(26:130) = 1,
- OB_Jsouth(1:17) = 26,
- OB_Jnorth(1:16) = 130,
+ OB_Iwest(26:130) = 105*1,
+ OB_Jsouth(1:17) = 17*26,
+ OB_Jnorth(1:16) = 16*130,
  useOBCSprescribe = .true.,
  useOBCSbalance = .true.
  /
