@@ -4,9 +4,10 @@ MITgcm bathymetry of the Mediterranean + Black Sea (MED12) configuration from
 the cell-averaged bathymetry of remap_bathymetry.py. The steps are in
 zero_out_common.py; this file holds only the edits of the domain. After the
 bathymetry it narrows the straits narrower than a cell in DXG.bin and DYG.bin
-(Bosphorus, Dardanelles, Rion-Antirrion by width; Messina, Bonifacio, Kerch by
-the EMODnet cross-section area). Run it again after every make_grid.py, which
-writes full-width DXG.bin and DYG.bin.
+(Bosphorus, Dardanelles, Rion-Antirrion by width; Bonifacio, Kerch by the
+EMODnet cross-section area; Messina is made shallower instead, see STRAITS).
+Run it again after every make_grid.py, which writes full-width DXG.bin and
+DYG.bin.
 
 The Atlantic open-boundary cut is in grid indices, tied to the OBCS indices of
 data.obcs (south row 26, north row 130, west column 1); everything else is in
@@ -65,6 +66,16 @@ STRAITS = {
     "Oreoi": dict(
         path=[(22.95, 38.80), (23.07, 38.97), (23.12, 39.10)],
         depth="thalweg", clip=(None, None)),
+    # Messina: the two cells of the one-cell channel at the sill capped at
+    # 30 m (EMODnet sill ~72-80 m). Without tides and with the weak drag of
+    # a one-cell channel, the 96 m sill passed 0.25 Sv into the Ionian
+    # (1980-81 of the coupled run), an order of magnitude above the real net
+    # flow; the transport scales with the sill section (W H to W H^1.5),
+    # so 30 m is expected to bring it to about 0.05-0.08 Sv. The width stays
+    # the full cell width (no NARROW_SECTIONS entry).
+    "Messina": dict(
+        path=[(15.611, 38.210), (15.614, 38.269)],
+        depth=30.0, clip=(None, 30.0)),
 }
 
 # Strait sills reported at the end (two points, one on each side).
@@ -102,7 +113,6 @@ NARROW_FACE_WIDTHS = {
 # area: km2 of the narrowest section of the EMODnet DTM 2022 at 115 m
 # (sum of the depths of the pixels across, measured on the same box).
 NARROW_SECTIONS = {
-    "Messina":   dict(box=(15.50, 15.75, 38.00, 38.33), flow="NS", area=0.603),
     "Bonifacio": dict(box=(9.00, 9.45, 41.15, 41.48), flow="EW", area=0.663),
     "Kerch":     dict(box=(36.35, 36.80, 45.15, 45.45), flow="NS", area=0.029),
 }

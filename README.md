@@ -112,9 +112,10 @@ The RegCM5 component is not here described.
     As its last step it narrows the straits narrower than a cell by reducing
     the width of their faces in **../input/DXG.bin** and **../input/DYG.bin**
     (zero_out_common.narrow, with the widths in med_zero_out.py): Bosphorus,
-    Dardanelles and Rion-Antirrion to the widths set there, Messina,
-    Bonifacio and Kerch so that their narrowest section has the area of the
-    EMODnet DTM. It starts from the full widths of **grid.nc**, so it can be
+    Dardanelles and Rion-Antirrion to the widths set there, Bonifacio and
+    Kerch so that their narrowest section has the area of the EMODnet DTM.
+    Messina keeps its width but its sill is capped at 30 m: without tides
+    the 96 m sill let 0.25 Sv through, an order of magnitude too much. It starts from the full widths of **grid.nc**, so it can be
     run again. make_grid.py writes full-width DXG.bin and DYG.bin: run
     med_zero_out.py again after every make_grid.py.
 
