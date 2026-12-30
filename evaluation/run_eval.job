@@ -1,0 +1,16 @@
+#!/bin/bash
+#SBATCH --job-name   medeval
+#SBATCH --account    IscrC_NC-RegCM
+#SBATCH --partition  lrd_all_serial
+#SBATCH --ntasks     1
+#SBATCH --cpus-per-task 4
+#SBATCH --mem        30G
+#SBATCH --time       04:00:00
+#SBATCH --output     medeval_%j.log
+# sbatch run_eval.job [config.yaml] [block ...]
+source ~/modules_new > /dev/null 2>&1
+# code of the package: the evaluation dir of the MED12-ocean-mit checkout
+MEDEVAL=${MEDEVAL:-/leonardo/home/userexternal/ggiulian/project/MITGCM/MED12-ocean-mit/evaluation}
+CFG=${1:-${SLURM_SUBMIT_DIR:-$PWD}/config.yaml}
+shift
+python3 $MEDEVAL/run_eval.py $CFG "$@"

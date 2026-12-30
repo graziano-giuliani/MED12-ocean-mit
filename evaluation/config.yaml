@@ -1,0 +1,25 @@
+# Configuration of run_eval.py.  Copy it next to the output and edit it.
+model:
+  label: RegCM-ES1-1 v2-r1 (ERA5 evaluation)
+  # CORDEX-CMIP6 tree written by tools/mitgcmtonc.py: <root>/<freq>/<var>/
+  root: /leonardo_work/IscrC_NC-RegCM/coupled/CORDEX-CMIP6/DD/MED-12/ICTP/ERA5/evaluation/r1i1p1f1/RegCM-ES1-1/v2-r1
+  # MITgcm run dir with XC.data, RAC.data, hFacC.data, ...: read once,
+  # then cached in <output>/cache/grid.nc
+  grid_dir: /leonardo/home/userexternal/ggiulian/scratch/run
+
+period:
+  start: 1979-08
+  end:              # empty: up to the last month available
+
+output: /leonardo_work/IscrC_NC-RegCM/coupled/evaluation/output
+
+# IHO sub-basins (tools/Mediterraneo.shp of MED12-ocean-mit)
+subbasins_shapefile: /leonardo/home/userexternal/ggiulian/project/MITGCM/MED12-ocean-mit/tools/Mediterraneo.shp
+
+drift_regions: [MED, WMED, EMED, Adriatic, BlackSea]
+drift_subbasins: [Alboran, Algero-Provencal, Ligurian, Tyrrhenian, Ionian, Aegean, Levantine]
+budget_regions: [MED, WMED, EMED, Adriatic, BlackSea]
+
+constants:          # MITgcm defaults (rhoNil, HeatCapacity_Cp), not set in data
+  rho0: 999.8
+  cp: 3994.0
