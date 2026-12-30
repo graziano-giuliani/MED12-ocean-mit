@@ -78,8 +78,10 @@ def block_regions(ctx):
         neg, pos = ctx.sides[name]
         prof = s.depth_profile_area()
         nlev = int((prof > 0).sum())
+        # max_depth_m: bottom of the deepest model level with wet faces
+        # (a level interface, not the partial-cell depth)
         rows.append(dict(section=name, faces=s.nfaces, area_m2=s.area(),
-                         sill_depth_m=g.RF[nlev], from_basin=neg,
+                         max_depth_m=g.RF[nlev], from_basin=neg,
                          to_basin=pos, comment=s.comment))
     pd.DataFrame(rows).to_csv(os.path.join(ctx.dirs['tables'],
                                            'sections.csv'), index=False)
