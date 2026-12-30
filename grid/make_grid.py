@@ -144,8 +144,8 @@ def orca_angles(v):
     Cosine and sine of the angle of the grid x axis with the east at the T
     points, from the geometry of the cut with its halo: the x axis from
     the u points on the two sides of the cell, the y axis from the v
-    points, averaged. Not from the face lengths, which narrow_straits.py
-    changes.
+    points, averaged. Not from the face lengths, which the strait narrowing
+    of bathy/med_zero_out.py changes.
     """
     lat = np.radians(v["gphit"][1:-1, 1:-1])
 

@@ -109,15 +109,14 @@ The RegCM5 component is not here described.
     the dxG or dyG width of the grid). The blank tiles (see below) depend on
     this bathymetry.
 
-  * Narrow the straits narrower than a cell by reducing the width of their
-    faces in DXG.bin and DYG.bin: Bosphorus, Dardanelles and Rion-Antirrion
-    to the widths at the top of the script, Messina, Bonifacio and Kerch so
-    that their narrowest section has the area of the EMODnet DTM:
-
-     > python3 ../input/narrow_straits.py
-
-    It starts from the full widths of **grid.nc**, so it can be run again;
-    run it after every make_grid.py, which writes the full-width files.
+    As its last step it narrows the straits narrower than a cell by reducing
+    the width of their faces in **../input/DXG.bin** and **../input/DYG.bin**
+    (zero_out_common.narrow, with the widths in med_zero_out.py): Bosphorus,
+    Dardanelles and Rion-Antirrion to the widths set there, Messina,
+    Bonifacio and Kerch so that their narrowest section has the area of the
+    EMODnet DTM. It starts from the full widths of **grid.nc**, so it can be
+    run again. make_grid.py writes full-width DXG.bin and DYG.bin: run
+    med_zero_out.py again after every make_grid.py.
 
     Copy the **mask.nc** file into **ORAS5_MIT** and **ERA5** directories.
 

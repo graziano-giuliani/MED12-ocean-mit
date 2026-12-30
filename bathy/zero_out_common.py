@@ -19,6 +19,8 @@ Steps
   7. apply a minimum depth (and a maximum, the bottom of the vertical grid)
   8. diagnostics: sill depth of each strait, faces of the strait channels
   9. write BATHYMETRY.nc (with mask), BATHYMETRY.bin, maskrbcs.bin, mask.nc
+ 10. narrow(): optional, narrow the straits narrower than a cell in DXG.bin
+     and DYG.bin (only the domain scripts that call it)
 
 Command line of the domain scripts:
   python3 xxx_zero_out.py [interpolated.nc] [BATHYMETRY.nc] [grid.nc]
@@ -37,6 +39,8 @@ import sys
 import numpy as np
 from netCDF4 import Dataset
 from scipy import ndimage
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import breadth_first_order
 
 
 # ============================================================== helpers
@@ -397,3 +401,221 @@ def run(cfg, args):
         print(f"updated {args.rbcs} and maskrbcs.bin")
     else:
         print(f"{args.rbcs} not found: RBCS mask not updated")
+
+
+# ============================================================== narrowing
+
+def narrowest_section(name, sec, lon, lat, depth, grid):
+    """Faces (var, js, is) and area (m2) of the narrowest section in the box."""
+    x0, x1, y0, y1 = sec["box"]
+    jj, ii = np.where((lon >= x0) & (lon <= x1) & (lat >= y0) & (lat <= y1))
+    if jj.size == 0:
+        raise SystemExit(f"narrow sections: no cell in the box of {name}")
+    j0, j1, i0, i1 = jj.min(), jj.max(), ii.min(), ii.max()
+    best = None
+    if sec["flow"] == "EW":                    # U faces between i-1 and i
+        var = "DYG"
+        for i in range(i0 + 1, i1 + 1):
+            js = np.arange(j0, j1 + 1)
+            h = np.minimum(depth[js, i - 1], depth[js, i])
+            ok = h > 0
+            if not ok.any():
+                continue
+            area = (h[ok] * grid[var][js[ok], i]).sum()
+            if best is None or area < best[0]:
+                best = (area, js[ok], np.full(ok.sum(), i), ok[0] or ok[-1])
+    else:                                      # V faces between j-1 and j
+        var = "DXG"
+        for j in range(j0 + 1, j1 + 1):
+            is_ = np.arange(i0, i1 + 1)
+            h = np.minimum(depth[j - 1, is_], depth[j, is_])
+            ok = h > 0
+            if not ok.any():
+                continue
+            area = (h[ok] * grid[var][j, is_[ok]]).sum()
+            if best is None or area < best[0]:
+                best = (area, np.full(ok.sum(), j), is_[ok], ok[0] or ok[-1])
+    if best is None:
+        raise SystemExit(f"narrow sections: {name} is closed in the model")
+    area, js, is_, edge = best
+    if edge:
+        raise SystemExit(f"narrow sections: the narrowest section of {name} reaches the "
+                         "edge of its box: enlarge the box")
+    return var, js, is_, area
+
+
+def read_faces(path):
+    faces = []
+    with open(path) as f:
+        for line in f:
+            if line.startswith("#") or not line.strip():
+                continue
+            name, t, j, i, w, d = line.split()
+            faces.append((name, t, int(j), int(i), float(w), float(d)))
+    return faces
+
+
+def face_cells(t, j, i):
+    """0-based cells on the two sides of a face (1-based j, i)."""
+    j0, i0 = j - 1, i - 1
+    if t == "U":
+        return (j0, i0 - 1), (j0, i0), "DYG"
+    return (j0 - 1, i0), (j0, i0), "DXG"
+
+
+def narrows_faces(faces, lon, lat, face_width):
+    """Map every face_widths key to the nearest face of its strait."""
+    out = {}
+    for (name, lo, la), width in face_width.items():
+        best = None
+        for f in faces:
+            if f[0] != name:
+                continue
+            c1, c2, _ = face_cells(f[1], f[2], f[3])
+            flo = 0.5 * (lon[c1] + lon[c2])
+            fla = 0.5 * (lat[c1] + lat[c2])
+            d = ((flo - lo) * np.cos(np.radians(la))) ** 2 + (fla - la) ** 2
+            if best is None or d < best[0]:
+                best = (d, f[1:4])
+        if best is None:
+            raise SystemExit(f"face_widths: no face of {name} in the faces file")
+        if np.sqrt(best[0]) > 0.15:
+            raise SystemExit(f"face_widths: {name} {lo}E {la}N is "
+                             f"{np.sqrt(best[0]) * 111:.0f} km from its strait")
+        out[(name,) + best[1]] = width
+    return out
+
+
+def ocean_graph(wet):
+    ny, nx = wet.shape
+    idx = -np.ones(wet.shape, dtype=np.int64)
+    idx[wet] = np.arange(wet.sum())
+    rows, cols = [], []
+    for a, b in ((idx[:, :-1], idx[:, 1:]), (idx[:-1, :], idx[1:, :])):
+        ok = (a >= 0) & (b >= 0)
+        rows += [a[ok], b[ok]]
+        cols += [b[ok], a[ok]]
+    r = np.concatenate(rows)
+    c = np.concatenate(cols)
+    g = coo_matrix((np.ones(len(r), dtype=np.int8), (r, c)),
+                   shape=(wet.sum(), wet.sum())).tocsr()
+    return g, idx
+
+
+def is_bridge(g, n1, n2):
+    h = g.copy().tolil()
+    h[n1, n2] = 0
+    h[n2, n1] = 0
+    h = h.tocsr()
+    h.eliminate_zeros()
+    reached = breadth_first_order(h, n1, directed=False, return_predecessors=False)
+    return n2 not in set(reached.tolist())
+
+
+def narrow(cfg, args):
+    """Narrow the straits narrower than a cell by reducing the width of their
+    faces in DXG.bin and DYG.bin. Run it after run(), on its outputs
+    (BATHYMETRY.nc, strait_faces.txt).
+
+    On the MITgcm C-grid the transport through a face is
+        U face (i,j):  uVel * dyG(i,j) * drF * hFacW
+        V face (i,j):  vVel * dxG(i,j) * drF * hFacS
+    so the width of a channel is set ONLY by DYG at U faces and DXG at V
+    faces; continuity and tracer budgets stay conservative. Not changed:
+    DXC, DYC (the channel length), DXF, DYF, DXV, DYU (viscous operators and
+    the Leith/biharmonic length scales: shrinking them can make the run blow
+    up), RA, RAW, RAS, RAZ (cell areas: a small extra reservoir).
+
+    A face of strait_faces.txt is narrowed only if it is a BRIDGE of the
+    ocean (removing it would disconnect the basins) and at least one of its
+    two cells was land in the interpolation (wet_fraction < land_fraction).
+    The straits in 'sections' (ones the ocean can go around, or not routed)
+    have the faces of their narrowest model section in a box scaled so that
+    the section has the area measured on the DTM (face area = width times
+    the smaller depth of its two cells).
+
+    The widths start from the full widths of the grid file of make_grid.py,
+    never from the binaries, so the step can be repeated without narrowing
+    twice. make_grid.py writes full-width DXG.bin and DYG.bin: run the
+    domain script again after it.
+
+    cfg keys (all optional):
+      widths         {strait: metres or None} width of the bridge faces of a
+                     strait of strait_faces.txt (None: left as it is)
+      face_widths    {(strait, lon, lat): metres} single faces: the face of
+                     the strait nearest to the point
+      sections       {name: dict(box=(lon0, lon1, lat0, lat1), flow="EW" or
+                     "NS", area=km2)} straits narrowed by cross-section area
+      land_fraction  a cell with wet_fraction below this was land (0.5)
+    """
+    widths = cfg.get("widths", {})
+    face_widths = cfg.get("face_widths", {})
+    sections = cfg.get("sections", {})
+    land_fraction = cfg.get("land_fraction", 0.5)
+    print("\nnarrowing the straits in DXG.bin and DYG.bin")
+    with Dataset(args.ofile) as d:
+        wet = np.asarray(d["mask"][:]) > 0
+        seadepth = np.maximum(-np.asarray(d["elevation"][:], dtype=np.float64), 0.0)
+    with Dataset(args.ifile) as d:
+        wf = np.asarray(d["wet_fraction"][:])
+    ny, nx = wet.shape
+    dt = ">f4"
+
+    with Dataset(args.gfile) as d:
+        grid = {name: np.asarray(d[name][:], dtype=np.float64)
+                for name in ("DXG", "DYG")}
+        lon = np.asarray(d["lon"][:], dtype=np.float64)
+        lat = np.asarray(d["lat"][:], dtype=np.float64)
+    if grid["DXG"].shape != (ny, nx):
+        raise SystemExit(f"{args.gfile}: grid {grid['DXG'].shape}, bathymetry {(ny, nx)}")
+    orig = {k: v.copy() for k, v in grid.items()}
+    faces = read_faces(args.faces)
+    face_width = narrows_faces(faces, lon, lat, face_widths)
+
+    g, idx = ocean_graph(wet)
+    print(f"{'strait':16s} face   j    i   cells        width now -> new   note")
+    for name, t, j, i, w_est, depth in faces:
+        j0, i0 = j - 1, i - 1                          # 0-based
+        c1, c2, var = face_cells(t, j, i)
+        now = grid[var][j0, i0]
+        tag = f"{name:16s} {t}  {j:4d} {i:4d}  {var}"
+        if not (wet[c1] and wet[c2]):
+            print(f"{tag} {now:8.0f}             SKIP: face not between two wet cells")
+            continue
+        target = face_width.get((name, t, j, i), widths.get(name))
+        if target is None:
+            print(f"{tag} {now:8.0f}             no target width set")
+            continue
+        if min(wf[c1], wf[c2]) >= land_fraction:
+            print(f"{tag} {now:8.0f}             mostly water (wf {wf[c1]:.2f}/{wf[c2]:.2f}): unchanged")
+            continue
+        if not is_bridge(g, idx[c1], idx[c2]):
+            print(f"{tag} {now:8.0f}             open water (not a bridge): unchanged")
+            continue
+        if target >= now:
+            print(f"{tag} {now:8.0f}             target {target:.0f} >= grid width: unchanged")
+            continue
+        grid[var][j0, i0] = target
+        print(f"{tag} {now:8.0f} -> {target:6.0f}   factor {target / now:.2f}")
+
+    print(f"\n{'strait':16s} faces  section now -> EMODnet  factor  width now -> new")
+    for name, sec in sections.items():
+        var, js, is_, area = narrowest_section(name, sec, lon, lat, seadepth, grid)
+        width = grid[var][js, is_].sum()
+        factor = sec["area"] * 1e6 / area
+        where = (f"{var} j={js[0] + 1} i={is_.min() + 1}..{is_.max() + 1}" if var == "DXG"
+                 else f"{var} i={is_[0] + 1} j={js.min() + 1}..{js.max() + 1}")
+        if factor >= 1.0:
+            print(f"{name:16s} {len(js):3d}   {area / 1e6:6.3f} km2 >= {sec['area']:.3f}: "
+                  f"unchanged ({where})")
+            continue
+        grid[var][js, is_] *= factor
+        print(f"{name:16s} {len(js):3d}   {area / 1e6:6.3f} -> {sec['area']:.3f} km2"
+              f"  {factor:5.2f}  {width / 1e3:5.1f} -> {width * factor / 1e3:5.1f} km  ({where})")
+
+    os.makedirs(args.input_dir, exist_ok=True)
+    for name, arr in grid.items():
+        changed = int((arr != orig[name]).sum())
+        out = os.path.join(args.input_dir, name + ".bin")
+        arr.astype(dt).tofile(out)
+        print(f"wrote {out} ({changed} faces changed)")

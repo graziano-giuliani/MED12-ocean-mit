@@ -2,7 +2,11 @@
 """
 MITgcm bathymetry of the Mediterranean + Black Sea (MED12) configuration from
 the cell-averaged bathymetry of remap_bathymetry.py. The steps are in
-zero_out_common.py; this file holds only the edits of the domain.
+zero_out_common.py; this file holds only the edits of the domain. After the
+bathymetry it narrows the straits narrower than a cell in DXG.bin and DYG.bin
+(Bosphorus, Dardanelles, Rion-Antirrion by width; Messina, Bonifacio, Kerch by
+the EMODnet cross-section area). Run it again after every make_grid.py, which
+writes full-width DXG.bin and DYG.bin.
 
 The Atlantic open-boundary cut is in grid indices, tied to the OBCS indices of
 data.obcs (south row 26, north row 130, west column 1); everything else is in
@@ -74,6 +78,36 @@ SILL_CHECKS = {
 }
 
 
+# Straits narrower than a cell: width of their faces in DXG.bin and DYG.bin
+# (zero_out_common.narrow, run after the bathymetry). Target widths in metres. CHECK THESE AGAINST A CHART: they are typical
+# literature values, not measured for your exact face positions.
+# NARROW_WIDTHS: default for every bridge face of a strait (None = leave
+# untouched). NARROW_FACE_WIDTHS: overrides for single faces, keyed (strait,
+# lon, lat) of the narrows: the face of that strait nearest to the point is used, so the key
+# holds when the grid or the routing of the strait changes.
+NARROW_WIDTHS = {
+    "Bosphorus":      1500.0,   # 0.7-3.7 km, mean ~1.5 km
+    "Dardanelles":    4000.0,   # 1.2-6 km
+    "Rion-Antirrion": 2000.0,   # ~2 km at the bridge
+    "Oreoi":          None,     # several km: left at grid width
+}
+NARROW_FACE_WIDTHS = {
+    ("Bosphorus",   29.06, 41.09): 700.0,     # Rumelihisari narrows
+    ("Dardanelles", 26.40, 40.15): 1300.0,    # Canakkale narrows
+}
+
+# Straits narrowed by cross-section area, bridges or not. box: lon0, lon1,
+# lat0, lat1 around the narrows, wide enough to reach land on both sides;
+# flow: "EW" (section along a column of U faces) or "NS" (row of V faces);
+# area: km2 of the narrowest section of the EMODnet DTM 2022 at 115 m
+# (sum of the depths of the pixels across, measured on the same box).
+NARROW_SECTIONS = {
+    "Messina":   dict(box=(15.50, 15.75, 38.00, 38.33), flow="NS", area=0.603),
+    "Bonifacio": dict(box=(9.00, 9.45, 41.15, 41.48), flow="EW", area=0.663),
+    "Kerch":     dict(box=(36.35, 36.80, 45.15, 45.45), flow="NS", area=0.029),
+}
+
+
 if __name__ == "__main__":
     args = zc.parse_args(dict(
         description="MITgcm bathymetry of MED12",
@@ -82,3 +116,5 @@ if __name__ == "__main__":
     zc.run(dict(min_depth=MIN_DEPTH, open_sea_fraction=OPEN_SEA_FRACTION,
                 index_cuts=ATLANTIC_CUTS, seeds=SEEDS, islands=ISLANDS,
                 close=CLOSE, straits=STRAITS, sill_checks=SILL_CHECKS), args)
+    zc.narrow(dict(widths=NARROW_WIDTHS, face_widths=NARROW_FACE_WIDTHS,
+                   sections=NARROW_SECTIONS), args)
