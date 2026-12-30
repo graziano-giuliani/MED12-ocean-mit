@@ -24,6 +24,16 @@ Output is written to:
     <member>/<source_id>/<version>/<freq>/<variable>/
     <variable>_<domain>_..._<freq>_<start>-<end>.nc
 
+One file for each variable and year, as in the RegCM output: each record
+is appended to the file of its year, and the file is renamed so that
+<start>-<end> are its first and last record (a year in progress has a
+shorter period). A record whose time is already in the file is skipped.
+
+Each input converted, or already in the file, is moved with its .meta to
+mitgcm_output/processed/, so that it is not given again: run in the run
+directory as
+    mitgcmtonc.py mitgcm_output/*.data
+
 Dependencies:
     numpy, xarray, MITgcmutils, f90nml, python-dateutil
 """
@@ -76,6 +86,8 @@ regular_ll_grid = False
 # grid with one more cell on each side
 nemo_grid = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          '..', 'grid', '1_coordinates_ORCA_R12.nc')
+# the inputs already converted
+processed_dir = os.path.join('mitgcm_output', 'processed')
 # ---- END CONFIGURATION -------------------------------------------------
 
 def getcoords(fname, which):
@@ -566,7 +578,7 @@ def east_north(binfile, which, shape):
         fname = binfile.replace(names_order[which], v)
         if not os.path.exists(fname):
             # already converted and moved
-            fname = os.path.join('mitgcm_output', os.path.basename(fname))
+            fname = os.path.join(processed_dir, os.path.basename(fname))
         if not os.path.exists(fname):
             print('Missing', fname, 'to rotate the currents')
             return None
@@ -582,7 +594,75 @@ def east_north(binfile, which, shape):
 
 names_order = ('UVEL', 'VVEL')
 
-for binfile in sys.argv[1:]:
+def iteration_key(binfile):
+    """Variable and iteration of <VAR>.<ITER>.data, for the time order."""
+    name = os.path.basename(os.path.splitext(binfile)[0])
+    try:
+        vname, vdate = name.split('.')
+        return (vname, int(vdate))
+    except ValueError:
+        return (name, -1)
+
+coord_cache = {}
+
+def getcoords_cached(fname, which):
+    if which not in coord_cache:
+        coord_cache[which] = getcoords(fname, which)
+    return coord_cache[which]
+
+def date_string(d, cfrq):
+    return d.strftime('%Y%m%d') if cfrq == 'day' else d.strftime('%Y%m')
+
+def write_yearly(ds, opath, prefix, s_ym, l_ym, cfrq, encode, infname):
+    """
+    Write the record of ds in the file of the year of s_ym, created by the
+    first record and named <prefix><first>-<last>.nc. Returns 'written',
+    'present' (the time is already there) or 'old' (before the last
+    record of the file: not written).
+    """
+    year = s_ym.strftime('%Y')
+    found = sorted(glob.glob(os.path.join(opath, prefix + year + '*-*.nc')))
+    if len(found) > 1:
+        print('More than one file for', infname, year, ':', found)
+        sys.exit(1)
+    last = date_string(l_ym, cfrq)
+    if not found:
+        ncfile = os.path.join(opath, prefix + date_string(s_ym, cfrq) +
+                              '-' + last + '.nc')
+        ds.to_netcdf(ncfile, format = 'NETCDF4', encoding = encode,
+                     unlimited_dims = ('time'))
+        return 'written'
+    ncfile = found[0]
+    tnew = float(ds['time'].values[0])
+    with Dataset(ncfile, 'a') as nc:
+        times = nc.variables['time'][:]
+        n = len(times)
+        if np.any(np.abs(times - tnew) < 1.e-6):
+            return 'present'
+        if n > 0 and tnew < times[-1]:
+            print('Record before the last of', ncfile, ': not written')
+            return 'old'
+        nc.variables['time'][n] = tnew
+        nc.variables['time_bnds'][n, :] = ds['time_bnds'].values[0]
+        nc.variables[infname][n] = ds[infname].values[0]
+        # the creation line, and one line updated at each append
+        created = getattr(nc, 'history', '').split('\n')[0]
+        nc.history = (created + '\n' + datetime.datetime.now().isoformat() +
+                      ': records appended up to ' + date_string(s_ym, cfrq))
+    first = os.path.basename(ncfile)[len(prefix):].split('-')[0]
+    newfile = os.path.join(opath, prefix + first + '-' + last + '.nc')
+    if newfile != ncfile:
+        os.rename(ncfile, newfile)
+    return 'written'
+
+def move_processed(binfile):
+    """Move a converted input and its .meta to processed_dir."""
+    os.makedirs(processed_dir, exist_ok=True)
+    for f in (binfile, os.path.splitext(binfile)[0] + '.meta'):
+        if os.path.exists(f):
+            shutil.move(f, os.path.join(processed_dir, os.path.basename(f)))
+
+for binfile in sorted(sys.argv[1:], key=iteration_key):
     name = os.path.basename(os.path.splitext(binfile)[0])
 
     try:
@@ -628,7 +708,7 @@ for binfile in sys.argv[1:]:
     lon = np.fromfile('XC.data', '>f4').reshape((NY,NX))
     lat = np.fromfile('YC.data', '>f4').reshape((NY,NX))
     if not regular_ll_grid:
-        coords = getcoords(nemo_grid, stagger)
+        coords = getcoords_cached(nemo_grid, stagger)
         if coords:
             if coords[0].shape != (NY, NX):
                 print('The NEMO grid', nemo_grid, 'is not the model grid')
@@ -834,49 +914,27 @@ for binfile in sys.argv[1:]:
         os.makedirs(opath,exist_ok=True)
     # the name ends with the last day (month) in the period
     l_ym = e_ym - relativedelta(seconds=1)
-    if cfrq == 'day':
-      ncfile = os.path.join(opath, infname + '_' + domain + '_' + gmodel +
-            '_' + experiment + '_' + gmemb + '_' + myinst +
-            '_RegCM-ES1-1_v2-r1_'+cfrq+'_'+
-            s_ym.strftime('%Y%m%d') + '-' + l_ym.strftime('%Y%m%d') + '.nc')
-    else:
-      ncfile = os.path.join(opath, infname + '_' + domain + '_' + gmodel +
-            '_' + experiment + '_' + gmemb + '_' + myinst +
-            '_RegCM-ES1-1_v2-r1_'+cfrq+'_'+
-            s_ym.strftime('%Y%m') + '-' + l_ym.strftime('%Y%m') + '.nc')
+    prefix = (infname + '_' + domain + '_' + gmodel + '_' + experiment +
+              '_' + gmemb + '_' + myinst + '_RegCM-ES1-1_v2-r1_' + cfrq +
+              '_')
     encode = { infname : { 'zlib': True,
                            'complevel' : 6,
                            'significant_digits' : 4,
                          },
              }
-    try:
-        ds.to_netcdf(ncfile, format = 'NETCDF4', encoding = encode,
-                unlimited_dims = ('time'))
-    except:
-        print('Error for ',ncfile)
-        continue
     if 'pickup' in vname:
+        ncfile = os.path.join(opath, prefix + date_string(s_ym, cfrq) +
+                              '-' + date_string(l_ym, cfrq) + '.nc')
+        ds.to_netcdf(ncfile, format = 'NETCDF4', encoding = encode,
+                     unlimited_dims = ('time'))
         continue
-    elif (os.path.abspath(os.path.dirname(binfile)) ==
-          os.path.abspath('mitgcm_output')):
-        # written there by MITgcm (path in data.diagnostics): kept
+    try:
+        status = write_yearly(ds, opath, prefix, s_ym, l_ym, cfrq, encode,
+                              infname)
+    except Exception as e:
+        print('Error for', infname, s_ym, ':', e)
         continue
-    else:
-        try:
-            os.mkdir('mitgcm_output')
-        except:
-            pass
-        metafile = os.path.splitext(binfile)[0]+'.meta'
-        try:
-            os.rename(binfile, os.path.join('mitgcm_output',
-                             os.path.basename(binfile)))
-            os.rename(metafile, os.path.join('mitgcm_output',
-                             os.path.basename(metafile)))
-        except:
-            try:
-                shutil.move(binfile, os.path.join('mitgcm_output',
-                             os.path.basename(binfile)))
-                shutil.move(metafile, os.path.join('mitgcm_output',
-                             os.path.basename(metafile)))
-            except:
-                pass
+    if status == 'present':
+        print('  already in the yearly file')
+    if status in ('written', 'present'):
+        move_processed(binfile)
