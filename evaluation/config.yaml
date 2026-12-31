@@ -23,3 +23,22 @@ budget_regions: [MED, WMED, EMED, Adriatic, BlackSea]
 constants:          # MITgcm defaults (rhoNil, HeatCapacity_Cp), not set in data
   rho0: 999.8
   cp: 3994.0
+
+# Block rivers: GRDC stations against the CHyM discharge (daily friver), and
+# the CHyM outlets (rivo) against the river water received by MITgcm
+# (frivo) in each basin.  GRDC data are only read, never copied.
+rivers:
+  # CHyM static file of the run (lon, lat, lus, fdm, dra, aer)
+  static: /leonardo/home/userexternal/ggiulian/scratch/run/chym_med_input/chym_stk_dis.nc
+  grdc: /leonardo_work/ICT26_ESP/OBS/GRDC       # file or directory
+  # GRDC number or station name (upper case as in GRDC)
+  stations: [CEATAL IZMAIL, PONTELAGOSCURO, TARASCON, TORTOSA, RAZDORSKAYA,
+             DNEPR POWER PLANT, SVILENGRAD, INOEZUEKOSACA, KRASNODAR,
+             TIGHINA (BENDERY), 6559100, 6352500, 6352600]
+  # words of GRDC river names of rivers regulated by dams or diversions
+  regulated: [DON, DNIEPR, DNIEPER, DNIPRO, EBRO, MARITSA, EVROS, KIZIL,
+              DANUBE, DONAU, PO, NILE]
+  search_km: 30.0
+  dist_weight: 0.02
+  min_overlap_years: 1.5   # less overlap: compare with the whole record
+  cell_override: {}        # {grdc_id: [i, j]}, 0-based CHyM cell

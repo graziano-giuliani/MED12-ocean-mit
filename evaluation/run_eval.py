@@ -3,7 +3,8 @@
 
     run_eval.py config.yaml [block ...]
 
-Blocks: regions, drift, straits, budget (default: all, in this order).
+Blocks: regions, drift, straits, budget, rivers (default: all, in this
+order; rivers needs the 'rivers' section of the config).
 Each block writes its numbers to <output>/data/<block>.nc and its figures
 to <output>/figures; the integrated metrics, with the reference values,
 go to <output>/tables/metrics.csv.  A block reuses the data of the
@@ -25,9 +26,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from medeval import (grid as mgrid, sections as msec, regions as mreg,
                      drift as mdrift, straits as mstraits,
-                     budget as mbudget, plots, reference)
+                     budget as mbudget, rivers as mrivers, plots,
+                     reference)
 
-BLOCKS = ('regions', 'drift', 'straits', 'budget')
+BLOCKS = ('regions', 'drift', 'straits', 'budget', 'rivers')
 
 
 def log(msg):
@@ -162,6 +164,51 @@ def block_budget(ctx):
     return ds
 
 
+def block_rivers(ctx):
+    rc = ctx.cfg.get('rivers')
+    if not rc:
+        log('rivers: no rivers section in the config, skipped')
+        return None
+    if ctx.cached('rivers'):
+        return xr.open_dataset(ctx.data('rivers'))
+    log('rivers: routing')
+    g = mrivers.read_static(rc['static'])
+    chym, ocean, outlets = mrivers.routing(
+        ctx.root, ctx.grid, ctx.labels, ctx.names, ctx.start, ctx.end,
+        g['lon'], g['lat'])
+    for df in (chym, ocean):
+        df['MED'] = df[[b for b in ('WMED', 'EMED', 'Adriatic')
+                        if b in df]].sum(axis=1)
+    t = chym.index.intersection(ocean.index)
+    basins = list(chym.columns)
+    ds = xr.Dataset(
+        {'chym': (('time', 'basin'), chym.loc[t, basins].values,
+                  {'units': 'm3 s-1',
+                   'long_name': 'discharge of the CHyM outlets nearest to '
+                                'the basin'}),
+         'ocean': (('time', 'basin'), ocean.loc[t, basins].values,
+                   {'units': 'm3 s-1',
+                    'long_name': 'river water received by MITgcm in the '
+                                 'basin (frivo times cell area)'}),
+         'unassigned': (('time',), ocean.loc[t, 'unassigned'].values,
+                        {'units': 'm3 s-1',
+                         'long_name': 'river water on MITgcm cells of no '
+                                      'basin'})},
+        coords={'time': t.values, 'basin': basins})
+    ds.to_netcdf(ctx.data('rivers'))
+    outlets.to_csv(os.path.join(ctx.dirs['tables'], 'rivers_outlets.csv'),
+                   index=False, float_format='%.4g')
+    plots.rivers_routing(chym.loc[t], ocean.loc[t], ctx.dirs['figures'],
+                         ctx.label)
+    log('rivers: GRDC stations')
+    rows = mrivers.stations(rc, ctx.root, ctx.start, ctx.end)
+    mrivers.station_table(rows).to_csv(
+        os.path.join(ctx.dirs['tables'], 'rivers_stations.csv'),
+        index=False, float_format='%.4g')
+    plots.rivers_stations(rows, ctx.dirs['figures'], ctx.label)
+    return ds
+
+
 def whole_years(ds):
     """ds cut to complete calendar years (all of them if there are none)."""
     t = pd.DatetimeIndex(ds.time.values)
@@ -205,6 +252,24 @@ def metrics(ctx):
                     rows.append(dict(metric=f'{r} {nm}',
                                      model=float(d[v].mean()),
                                      units=d[v].attrs.get('units', '')))
+    if os.path.exists(ctx.data('rivers')):
+        rv = whole_years(xr.open_dataset(ctx.data('rivers')))
+        if period is None:
+            period = (str(rv.time.values[0])[:7], str(rv.time.values[-1])[:7])
+        k = 365.25 * 86400.0 / 1.0e9
+        for b in rv.basin.values:
+            if float(abs(rv['chym'].sel(basin=b)).sum()) == 0.0 and \
+                    float(abs(rv['ocean'].sel(basin=b)).sum()) == 0.0:
+                continue
+            rows.append(dict(metric=f'{b} river discharge',
+                             model=float(rv['chym'].sel(basin=b).mean()) * k,
+                             units='km3 yr-1'))
+            rows.append(dict(metric=f'{b} river received by the ocean',
+                             model=float(rv['ocean'].sel(basin=b).mean()) * k,
+                             units='km3 yr-1'))
+        rows.append(dict(metric='river water on no basin',
+                         model=float(rv['unassigned'].mean()) * k,
+                         units='km3 yr-1'))
     df = pd.DataFrame(rows)
     if df.empty:
         return

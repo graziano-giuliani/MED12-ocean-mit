@@ -61,6 +61,19 @@ REFERENCES = [
     dict(metric='MED E-P-R', value=0.55, low=0.4, high=0.7, units='m yr-1',
          source='Jorda et al. 2017; Mariotti et al. 2002',
          checked='unverified'),
+    # river discharge into the basins (block rivers), km3/yr; single
+    # values, no range
+    dict(metric='MED river discharge', value=357.0, low=357.0, high=357.0,
+         units='km3 yr-1', source='Ludwig et al. 2009, Prog Oceanogr 80 '
+         '(value used in CHyM-roff experiments/med.yaml)',
+         checked='unverified'),
+    dict(metric='BlackSea river discharge', value=400.0, low=400.0,
+         high=400.0, units='km3 yr-1', source='Ludwig et al. 2009, Prog '
+         'Oceanogr 80 (value used in CHyM-roff experiments/med.yaml)',
+         checked='unverified'),
+    dict(metric='Adriatic river discharge', value=5700 * 0.031557,
+         low=5700 * 0.031557, high=5700 * 0.031557, units='km3 yr-1',
+         source='Raicich 1996, about 5700 m3/s', checked='unverified'),
 ]
 
 

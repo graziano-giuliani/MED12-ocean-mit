@@ -16,6 +16,7 @@ Jordà et al. (2017) compute, so that the results can be compared with them.
 | drift   | volume means of T and S in 0-150, 150-600, 600 m-bottom and the column, per basin and sub-basin; heat and salt content | `data/drift.nc` |
 | straits | net, inflow and outflow volume transport, heat and salt transport, mean profile, at Gibraltar, Sicily, Messina, Corsica, Otranto, Dardanelles, Bosphorus | `data/straits.nc` |
 | budget  | heat, freshwater and salt budgets of MED, WMED, EMED, Adriatic, Black Sea: surface fluxes, strait transports, content tendency, residual | `data/budget.nc` |
+| rivers  | CHyM discharge (daily `friver`) against GRDC stations, matched by position and catchment area (from CHyM-roff `grdc_plot.py`); CHyM outlets (`rivo`) given to the basin of the nearest wet MITgcm cell against the river water MITgcm received there (`frivo`), which shows dropped or misrouted rivers. Needs the `rivers` section of the config; GRDC data are only read | `data/rivers.nc`, `tables/rivers_stations.csv`, `tables/rivers_outlets.csv` |
 
 `tables/metrics.csv` has the time means of the integrated metrics next to
 the reference values of `medeval/reference.py` (with source, and whether the

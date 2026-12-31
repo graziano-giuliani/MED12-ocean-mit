@@ -129,3 +129,89 @@ def section_map(grid, sections, labels, names, outdir):
     ax.set_ylim(30, 48)
     ax.set_aspect(1.25)
     _save(fig, f'{outdir}/basins_sections.png')
+
+
+KM3YR_PER_M3S = 365.25 * 86400.0 / 1.0e9
+
+
+def rivers_routing(chym, ocean, outdir, label):
+    """Discharge leaving CHyM into each basin against that received by
+    MITgcm there (km3/yr, monthly and 12-month running means)."""
+    basins = [b for b in chym.columns if chym[b].abs().sum() > 0 or
+              ocean[b].abs().sum() > 0]
+    fig, axes = plt.subplots(len(basins), 1, figsize=(10, 2.4 * len(basins)),
+                             sharex=True, squeeze=False)
+    for ax, b in zip(axes[:, 0], basins):
+        c = chym[b] * KM3YR_PER_M3S
+        o = ocean[b] * KM3YR_PER_M3S
+        ax.plot(c.index, c.values, color='#1f77b4', lw=0.8, alpha=0.6)
+        ax.plot(o.index, o.values, color='#d62728', lw=0.8, alpha=0.6)
+        ax.plot(c.index, c.rolling(12, center=True).mean(), color='#1f77b4',
+                lw=2, label=f'CHyM outlets, mean {c.mean():.0f}')
+        ax.plot(o.index, o.rolling(12, center=True).mean(), color='#d62728',
+                lw=2, label=f'received by MITgcm, mean {o.mean():.0f}')
+        _ref_band(ax, f'{b} river discharge', c.index)
+        ax.set_ylabel(f'{b}\nkm$^3$ yr$^{{-1}}$')
+        ax.set_ylim(bottom=0)
+        ax.legend(fontsize=7, loc='upper right')
+    fig.suptitle(f'{label}: river discharge into the basins (thin: monthly, '
+                 'thick: 12-month running mean)')
+    fig.autofmt_xdate()
+    _save(fig, f'{outdir}/rivers_routing.png')
+
+
+def rivers_stations(rows, outdir, label, ncols=4):
+    """GRDC against CHyM: mean seasonal cycle, and monthly series."""
+    if not rows:
+        return
+    months = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
+    n = len(rows)
+    nc = min(n, ncols)
+    nr = int(np.ceil(n / nc))
+    fig, axes = plt.subplots(nr, nc, figsize=(4.2 * nc, 3.9 * nr),
+                             squeeze=False)
+    x = np.arange(1, 13)
+    for ax, st in zip(axes.ravel(), rows):
+        (mo, lo_o, hi_o), (mm, lo_m, hi_m) = st['clim_o'], st['clim_m']
+        ax.fill_between(x, lo_o, hi_o, color='salmon', alpha=0.4, lw=0)
+        ax.fill_between(x, lo_m, hi_m, color='deepskyblue', alpha=0.3, lw=0)
+        ax.plot(x, mo, color='#d62728', lw=2, label=st['obs_label'])
+        ax.plot(x, mm, color='#1f77b4', lw=2, label='CHyM')
+        ax.set_xticks(x, months)
+        ax.set_ylim(bottom=0)
+        bad = np.isfinite(st['area_ratio']) and abs(st['area_ratio'] - 1) > 0.25
+        reg = ' [regulated]' if st['regulated'] else ''
+        ax.set_title(f"{st['river'].title()} at {st['station'].title()}{reg}"
+                     f"\narea model/GRDC {st['area_ratio']:.2f}"
+                     f"{'  CHECK CELL' if bad else ''}", fontsize=8,
+                     color='darkred' if bad else 'k')
+        txt = f"ratio {st['ratio']:.2f}  r seas {st['r_seas']:.2f}"
+        if np.isfinite(st['kge']):
+            txt += f"\nKGE {st['kge']:.2f}  r month {st['r_month']:.2f}"
+        ax.text(0.02, 0.97, txt, transform=ax.transAxes, va='top',
+                fontsize=7)
+        ax.legend(fontsize=6, loc='upper right')
+        ax.set_ylabel('m$^3$ s$^{-1}$', fontsize=8)
+    for ax in axes.ravel()[n:]:
+        ax.axis('off')
+    fig.suptitle(f'{label}: mean seasonal cycle of the discharge; shading: '
+                 '10-90 % range of the monthly means across years')
+    fig.tight_layout()
+    _save(fig, f'{outdir}/rivers_grdc_climatology.png')
+
+    ts = [st for st in rows if len(st['obs_overlap'])]
+    if not ts:
+        return
+    fig, axes = plt.subplots(len(ts), 1, figsize=(11, 1.9 * len(ts)),
+                             sharex=True, squeeze=False)
+    for ax, st in zip(axes[:, 0], ts):
+        ms, ov = st['sim_m'], st['obs_overlap']
+        ax.plot(ov.index, ov.values, color='#d62728', lw=1.3, label='GRDC')
+        ax.plot(ms.index, ms.values, color='#1f77b4', lw=1.3, label='CHyM')
+        ax.set_ylim(bottom=0)
+        ax.set_title(f"{st['river'].title()} at {st['station'].title()}",
+                     fontsize=8, loc='left')
+        ax.set_ylabel('m$^3$ s$^{-1}$', fontsize=8)
+    axes[0, 0].legend(fontsize=7, loc='upper right')
+    fig.autofmt_xdate()
+    _save(fig, f'{outdir}/rivers_grdc_timeseries.png')
